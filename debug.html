@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KayakFirst — журнал обмена</title>
+<!--
+  Инженерная страница: журнал обмена с тренажёром KayakFirst по Web Bluetooth, ручная отправка команд.
+  Нужна для разведки и проверки протокола (doc/protocol.md). Пользовательская страница — index.html.
+-->
+<style>
+  :root { color-scheme: light dark; --b: #8884; --acc: #1769e0; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; max-width: 1100px; margin-inline: auto; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 14px; margin: 14px 0 6px; }
+  fieldset { border: 1px solid var(--b); border-radius: 8px; margin: 0 0 10px; padding: 8px 10px; }
+  legend { font-weight: 600; padding: 0 4px; }
+  button { font: inherit; padding: 5px 10px; margin: 2px; border-radius: 6px; border: 1px solid var(--b); cursor: pointer; }
+  button.main { background: var(--acc); color: #fff; border-color: var(--acc); }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=text], input[type=number] { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--b); }
+  label { margin-right: 10px; white-space: nowrap; }
+  #status { font-weight: 600; }
+  #warn { background: #c0392b; color: #fff; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; display: none; }
+  #big { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .tile { border: 1px solid var(--b); border-radius: 8px; padding: 6px 10px; }
+  .tile b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .tile span { opacity: .7; font-size: 12px; }
+  table { border-collapse: collapse; font-size: 12px; }
+  td, th { border: 1px solid var(--b); padding: 2px 6px; text-align: left; font-variant-numeric: tabular-nums; }
+  #log { font: 12px/1.35 ui-monospace, Menlo, monospace; height: 320px; overflow: auto; border: 1px solid var(--b);
+         border-radius: 8px; padding: 6px; white-space: pre-wrap; word-break: break-all; }
+  .tx { color: #1769e0; } .rx { color: inherit; } .info { opacity: .65; } .err { color: #c0392b; }
+  .hex { opacity: .55; }
+  .note { opacity: .7; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>KayakFirst — журнал обмена (инженерная страница)</h1>
+<div id="warn"></div>
+
+<fieldset>
+  <legend>Подключение</legend>
+  <button id="btnConnect" class="main">Подключиться</button>
+  <button id="btnDisconnect" disabled>Отключиться</button>
+  <span id="status">не подключено</span><br>
+  <label><input type="checkbox" id="chkAll"> показать все устройства Bluetooth (если тренажёра нет в списке)</label><br>
+  <label>Дополнительные сервисы (через запятую, напр. fff0):
+    <input type="text" id="extraSvc" size="34" placeholder="пусто — только ffe0 и Nordic UART"></label>
+  <div class="note">Обычно тренажёр виден по сервису FFE0. Отключите от тренажёра приложение на телефоне — модуль держит только одно соединение.</div>
+</fieldset>
+
+<fieldset>
+  <legend>Команды</legend>
+  <div>
+    <label>Вес спортсмена, кг <input type="number" id="weight" value="75" min="30" max="150" style="width:60px"></label>
+    <label>Вес лодки, кг <input type="number" id="boat" value="12" min="0" max="40" style="width:60px"></label>
+  </div>
+  <div>
+    <button data-cmd="1" class="cmd">Сброс «1»</button>
+    <button id="btnHs21" class="cmd">Рукопожатие «21;…» (синий, Bull)</button>
+    <button id="btnHs2" class="cmd">Рукопожатие «2;…» (старое)</button>
+    <button data-cmd="5;0;2;4;14;17" class="cmd">Экран «5;0;2;4;14;17»</button>
+    <button data-cmd="9;1" class="cmd">Старт «9;1»</button>
+    <button data-cmd="9;3" class="cmd">Стоп «9;3»</button>
+    <button data-cmd="6" class="cmd">Опрос «6»</button>
+    <label><input type="checkbox" id="chkPoll" disabled> опрашивать раз в секунду</label>
+  </div>
+  <div>
+    <button id="btnInit" class="cmd">Полная инициализация (сброс, сброс, рукопожатие 21, экран)</button>
+    <span class="note">занимает около 11 секунд</span>
+  </div>
+  <div style="margin-top:6px">
+    <input type="text" id="raw" size="30" placeholder="своя команда, напр. 3 или 8">
+    <label><input type="checkbox" id="chkCrlf" checked> добавить CRLF</label>
+    <button id="btnRaw" class="cmd">Отправить</button>
+  </div>
+  <div class="note">Команды «1», «2», «3», «4», «8», «9» упоминаются и для старого (оранжевого) поколения, но их смысл там не проверен. Сначала просто подключитесь и посмотрите, шлёт ли тренажёр что-нибудь сам.</div>
+</fieldset>
+
+<fieldset>
+  <legend>Показания (из ответа «6;…»)</legend>
+  <div id="big"></div>
+  <h2>Все поля последней строки</h2>
+  <table id="fields"><tbody></tbody></table>
+</fieldset>
+
+<fieldset>
+  <legend>Журнал обмена</legend>
+  <button id="btnSave">Сохранить в файл</button>
+  <button id="btnClear">Очистить</button>
+  <label><input type="checkbox" id="chkHex" checked> показывать байты</label>
+  <label><input type="checkbox" id="chkScroll" checked> прокручивать</label>
+  <span id="cnt" class="note"></span>
+  <div id="log"></div>
+</fieldset>
+
+<script>
+'use strict';
+
+// ---- Протокол (из KayakFit и TrackMyIndoorWorkout; на нашем железе не проверен) ----
+const SVC_HM10 = 0xffe0;                                        // модуль HM-10 / CC2541
+const CHR_HM10 = 0xffe1;                                        // запись + уведомления
+const SVC_NUS  = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';        // Nordic UART — на случай другого модуля
+const CHUNK = 20;                                               // размер пакета BLE по умолчанию
+const CHUNK_PAUSE_MS = 50;
+
+// Имена полей строки «6;…» (индекс = номер поля после «6»). Источник: KayakFit field_mapping.py
+const FIELD_NAMES = [
+  null,
+  'метка времени тренажёра', 'поле 2', 'поле 3', 'поле 4', 'поле 5', 'поле 6',
+  'идёт гребля (0/1)', 'поле 8',
+  'дистанция, м', 'скорость средняя, м/с', 'скорость мгновенная, м/с',
+  'темп средний, гр/мин', 'темп мгновенный, гр/мин',
+  'время на 200 м, с', 'время на 200 м мгн., с',
+  'время на 500 м, с', 'время на 500 м мгн., с',
+  'время на 1000 м, с', 'время на 1000 м мгн., с',
+  'усилие среднее, Н', 'усилие мгновенное, Н',
+  'время тренировки, с', 'окно измерения, с',
+];
+const TILES = [            // что показывать крупно: [номер поля, подпись, знаков после запятой]
+  [9, 'дистанция, м', 1], [11, 'скорость, м/с', 2], [13, 'темп, гр/мин', 0],
+  [17, 'время на 500 м, с', 0], [21, 'усилие, Н', 0], [22, 'время, с', 0],
+];
+
+// ---- Состояние ----
+let device = null, writeChr = null, pollTimer = null;
+let rxBuf = new Uint8Array(0);
+const logLines = [];
+let rxBytes = 0, rxLines = 0, txBytes = 0;
+const t0 = performance.now();
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: false });
+
+// ---- Журнал ----
+function visible(bytes) {   // печатный вид: CR/LF и прочие управляющие байты показываются явно
+  let s = '';
+  for (const b of bytes) {
+    if (b === 13) s += '\\r'; else if (b === 10) s += '\\n';
+    else if (b < 32 || b > 126) s += '\\x' + b.toString(16).padStart(2, '0');
+    else s += String.fromCharCode(b);
+  }
+  return s;
+}
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(' ');
+
+function log(kind, text, bytes) {
+  const t = ((performance.now() - t0) / 1000).toFixed(3).padStart(9);
+  const mark = { tx: '>>', rx: '<<', info: '--', err: '!!' }[kind];
+  const line = `${t} ${mark} ${text}` + (bytes ? `   [${hex(bytes)}]` : '');
+  logLines.push(line);
+  const div = document.createElement('div');
+  div.className = kind;
+  div.textContent = `${t} ${mark} ${text}`;
+  if (bytes && $('chkHex').checked) {
+    const h = document.createElement('span');
+    h.className = 'hex'; h.textContent = `   [${hex(bytes)}]`;
+    div.appendChild(h);
+  }
+  const box = $('log');
+  box.appendChild(div);
+  while (box.childNodes.length > 3000) box.removeChild(box.firstChild);
+  if ($('chkScroll').checked) box.scrollTop = box.scrollHeight;
+  showCounters();
+}
+function showCounters() {
+  $('cnt').textContent = `принято ${rxBytes} байт, строк ${rxLines}; отправлено ${txBytes} байт`;
+}
+
+// ---- Приём ----
+function onNotify(bytes, from) {
+  rxBytes += bytes.length;
+  log('rx', (from ? from + ': ' : '') + visible(bytes), bytes);
+  // Сборка строк: одна строка может прийти несколькими пакетами, в пакете может быть несколько строк.
+  const merged = new Uint8Array(rxBuf.length + bytes.length);
+  merged.set(rxBuf); merged.set(bytes, rxBuf.length);
+  rxBuf = merged;
+  if (rxBuf.length > 4096) { log('err', 'буфер приёма переполнен без конца строки — сброшен'); rxBuf = new Uint8Array(0); return; }
+  for (;;) {
+    let i = -1;
+    for (let k = 0; k + 1 < rxBuf.length; k++) if (rxBuf[k] === 13 && rxBuf[k + 1] === 10) { i = k; break; }
+    if (i < 0) break;
+    const line = dec.decode(rxBuf.subarray(0, i)).trim();
+    rxBuf = rxBuf.slice(i + 2);
+    if (line) { rxLines++; onLine(line); }
+  }
+  showCounters();
+}
+
+function onLine(line) {
+  const p = line.split(';');
+  if (p[0] !== '6' || p.length < 10) return;      // не строка данных — остаётся только в журнале
+  if (p.length !== 24) log('info', `строка данных из ${p.length} полей (ожидалось 24) — показываю как есть`);
+  showFields(p);
+}
+
+function showFields(p) {
+  const tb = $('fields').tBodies[0];
+  tb.innerHTML = '';
+  for (let i = 1; i < p.length; i++) {
+    const tr = tb.insertRow();
+    tr.insertCell().textContent = i;
+    tr.insertCell().textContent = FIELD_NAMES[i] || 'поле ' + i;
+    tr.insertCell().textContent = p[i];
+  }
+  for (const [idx, , digits] of TILES) {
+    const el = $('tile' + idx);
+    const v = Number(p[idx]);
+    el.textContent = Number.isFinite(v) && p[idx] !== undefined && p[idx] !== '' ? v.toFixed(digits) : '—';
+  }
+}
+
+// ---- Передача ----
+async function send(text, addCrlf = true) {
+  if (!writeChr) { log('err', 'нет соединения — команда не отправлена'); return false; }
+  const bytes = enc.encode(addCrlf && !text.endsWith('\r\n') ? text + '\r\n' : text);
+  try {
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const chunk = bytes.subarray(i, i + CHUNK);
+      if (writeChr.properties.writeWithoutResponse) await writeChr.writeValueWithoutResponse(chunk);
+      else await writeChr.writeValueWithResponse(chunk);
+      txBytes += chunk.length;
+      log('tx', visible(chunk), chunk);
+      if (i + CHUNK < bytes.length) await sleep(CHUNK_PAUSE_MS);
+    }
+    return true;
+  } catch (e) {
+    log('err', 'ошибка отправки: ' + e.message);
+    return false;
+  }
+}
+
+function handshake(prefix) {
+  const now = new Date();
+  const epoch = Math.floor(now.getTime() / 1000);
+  const tz = -now.getTimezoneOffset();                       // минуты к востоку от UTC
+  const w = Math.round(Number($('weight').value) || 75);
+  // «21» — новое: в конце вес лодки; «2» — старое: в конце вид (1 — байдарка, 2 — каноэ)
+  const last = prefix === '21' ? Math.round(Number($('boat').value) || 12) : 1;
+  return `${prefix};${epoch};${tz};${w};${last}`;
+}
+
+async function fullInit() {
+  setPolling(false);
+  log('info', 'инициализация: сброс');
+  if (!await send('1')) return; await sleep(2000);
+  log('info', 'инициализация: второй сброс');
+  if (!await send('1')) return; await sleep(3000);
+  log('info', 'инициализация: рукопожатие');
+  if (!await send(handshake('21'))) return; await sleep(3000);
+  log('info', 'инициализация: настройка экрана');
+  if (!await send('5;0;2;4;14;17')) return; await sleep(3000);
+  log('info', 'инициализация закончена — теперь «Старт» и опрос');
+}
+
+function setPolling(on) {
+  $('chkPoll').checked = on;
+  clearInterval(pollTimer); pollTimer = null;
+  if (on) pollTimer = setInterval(() => send('6'), 1000);
+}
+
+// ---- Подключение ----
+function parseUuid(s) {
+  s = s.trim().toLowerCase();
+  if (!s) return null;
+  if (/^(0x)?[0-9a-f]{4}$/.test(s)) return parseInt(s.replace('0x', ''), 16);
+  return s;                                                   // полный UUID
+}
+
+async function connect() {
+  const extra = $('extraSvc').value.split(',').map(parseUuid).filter(x => x !== null);
+  const services = [SVC_HM10, SVC_NUS, ...extra];
+  const opts = $('chkAll').checked
+    ? { acceptAllDevices: true, optionalServices: services }
+    : { filters: [{ services: [SVC_HM10] }], optionalServices: services };
+  try {
+    setStatus('выбор устройства…');
+    device = await navigator.bluetooth.requestDevice(opts);
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    log('info', `выбрано устройство «${device.name || 'без имени'}», id ${device.id}`);
+    setStatus('соединение…');
+    const server = await device.gatt.connect();
+    const found = await server.getPrimaryServices();
+    let notifyCount = 0;
+    for (const svc of found) {
+      const chrs = await svc.getCharacteristics();
+      for (const c of chrs) {
+        const pr = c.properties;
+        const flags = ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => pr[k]).join(', ');
+        log('info', `сервис ${short(svc.uuid)} → характеристика ${short(c.uuid)} (${flags})`);
+        if (pr.notify || pr.indicate) {
+          const tag = short(c.uuid);
+          c.addEventListener('characteristicvaluechanged', ev => {
+            const v = ev.target.value;
+            onNotify(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), notifyCount > 1 ? tag : '');
+          });
+          await c.startNotifications();
+          notifyCount++;
+        }
+        // Пишем в FFE1; если её нет — в первую попавшуюся записываемую характеристику.
+        if ((pr.write || pr.writeWithoutResponse) && (!writeChr || short(c.uuid) === 'ffe1')) writeChr = c;
+      }
+    }
+    if (!found.length) log('err', 'доступных сервисов нет — добавьте UUID сервиса в поле «Дополнительные сервисы»');
+    log('info', `подписок на уведомления: ${notifyCount}; запись в ${writeChr ? short(writeChr.uuid) : '— (некуда)'}`);
+    setStatus(`подключено: ${device.name || 'без имени'}`);
+    setConnected(true);
+  } catch (e) {
+    log('err', 'подключение не удалось: ' + e.message);
+    setStatus('не подключено');
+    if (device && device.gatt.connected) device.gatt.disconnect();
+  }
+}
+
+function short(uuid) {      // 0000ffe1-0000-1000-8000-00805f9b34fb → ffe1
+  const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/.exec(uuid);
+  return m ? m[1] : uuid;
+}
+
+function onDisconnected() {
+  log('info', 'соединение разорвано');
+  writeChr = null; rxBuf = new Uint8Array(0);
+  setPolling(false); setConnected(false); setStatus('не подключено');
+}
+
+function setStatus(s) { $('status').textContent = s; }
+function setConnected(on) {
+  $('btnConnect').disabled = on; $('btnDisconnect').disabled = !on; $('chkPoll').disabled = !on;
+  document.querySelectorAll('button.cmd').forEach(b => b.disabled = !on);
+}
+
+// ---- Привязка к странице ----
+for (const [idx, label] of TILES) {
+  const d = document.createElement('div');
+  d.className = 'tile';
+  d.innerHTML = `<b id="tile${idx}">—</b><span>${label}</span>`;
+  $('big').appendChild(d);
+}
+setConnected(false);
+
+$('btnConnect').onclick = connect;
+$('btnDisconnect').onclick = () => device && device.gatt.connected && device.gatt.disconnect();
+document.querySelectorAll('button[data-cmd]').forEach(b => b.onclick = () => send(b.dataset.cmd));
+$('btnHs21').onclick = () => send(handshake('21'));
+$('btnHs2').onclick = () => send(handshake('2'));
+$('btnInit').onclick = fullInit;
+$('chkPoll').onchange = e => setPolling(e.target.checked);
+$('btnRaw').onclick = () => $('raw').value && send($('raw').value, $('chkCrlf').checked);
+$('raw').onkeydown = e => { if (e.key === 'Enter') $('btnRaw').click(); };
+$('btnClear').onclick = () => { $('log').innerHTML = ''; logLines.length = 0; };
+$('btnSave').onclick = () => {
+  const blob = new Blob([logLines.join('\n') + '\n'], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'kayakfirst_' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.log';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+if (!navigator.bluetooth) {
+  $('warn').style.display = 'block';
+  $('warn').textContent = 'Этот браузер не умеет Web Bluetooth. Откройте страницу в Chrome или Edge на компьютере или Android, по адресу http://localhost:… или https://….';
+  $('btnConnect').disabled = true;
+}
+
+// Для проверки без тренажёра: из консоли можно подать байты как будто они пришли по Bluetooth.
+window.kfFeed = text => onNotify(enc.encode(text), '');
+</script>
+</body>
+</html>
