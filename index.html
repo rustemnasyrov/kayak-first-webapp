@@ -918,7 +918,8 @@ const cloud = {
   },
   async download(p) {
     const r = await this.need(await this.api('GET', 'resources/download', { path: p }), 'чтение с диска');
-    return (await this.need(await fetch((await r.json()).href), 'чтение с диска')).text();
+    // referrerPolicy обязателен: сервер скачивания Яндекса отвергает запрос, если видит, что он пришёл со страницы github.io (с localhost пропускает).
+    return (await this.need(await fetch((await r.json()).href, { referrerPolicy: 'no-referrer' }), 'чтение с диска')).text();
   },
   async move(from, to) { const r = await this.api('POST', 'resources/move', { from, path: to, overwrite: 'true' }); if (!r.ok && r.status !== 404) throw new Error(`перенос файла: ошибка ${r.status}`); },
 
