@@ -512,8 +512,7 @@ async function startWorkout() {
     finally { clearInterval(cd); }
     samples = []; laps = []; baseDist = null; plan = buildPlan(); viewW = null; viewFromJournal = false;
     erg.onLine = onLine;
-    // Ещё один сброс прямо перед стартом: за время подготовки на тренажёре могло набежать время или метры.
-    await erg.send('1'); await sleep(DEMO ? 100 : 700);
+    // Сброс «1» прямо перед «9;1» ставить НЕЛЬЗЯ: проверено на тренажёре 11.12.2026 — после него не идут ни скорость, ни дистанция.
     await erg.send('9;1');
     startedAt = performance.now(); startedDate = new Date();
     erg.poll(true);
