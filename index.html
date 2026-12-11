@@ -23,9 +23,12 @@
   body { margin: 0; background: radial-gradient(1200px 600px at 80% -10%, #12303a 0%, var(--bg) 60%); background-attachment: fixed;
          color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
   .brand { font-weight: 700; letter-spacing: .04em; font-size: 18px; }
   .brand span { color: var(--speed); }
+  nav { display: flex; gap: 4px; background: #0d141c; border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  nav button { border: 0; background: transparent; color: var(--dim); padding: 6px 16px; border-radius: 999px; }
+  nav button.sel { background: var(--card2); color: var(--text); }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
   .chip.on { color: var(--text); border-color: #2f5d57; }
@@ -43,18 +46,27 @@
   .dev { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
   .dev + .dev { border-top: 1px solid var(--line); }
   .dev b { display: block; } .dev small { color: var(--dim); }
-  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #0d141c; border: 1px solid var(--line); border-radius: 14px; padding: 5px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; background: #0d141c; border: 1px solid var(--line); border-radius: 14px; padding: 5px; }
   .seg button { border: 0; background: transparent; color: var(--dim); padding: 9px 6px; }
   .seg button.sel { background: var(--card2); color: var(--text); box-shadow: inset 0 0 0 1px #2f5d57; }
+  .seg.small { display: inline-grid; border-radius: 10px; padding: 3px; }
+  .seg.small button { padding: 4px 12px; border-radius: 8px; }
   .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .presets button { padding: 8px 14px; border-radius: 999px; }
   .presets button.sel { border-color: var(--speed); color: var(--speed); }
-  label.f { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; color: var(--dim); }
-  input[type=number] { font: inherit; width: 92px; text-align: right; color: var(--text); background: #0d141c; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+  .f { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; color: var(--dim); }
+  input[type=number], select { font: inherit; width: 92px; text-align: right; color: var(--text); background: #0d141c; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+  select { width: auto; text-align: left; }
+  .introw { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 12px; color: var(--dim); }
+  .introw label { display: flex; align-items: center; gap: 8px; }
   .hint { color: var(--dim); font-size: 12.5px; margin-top: 8px; }
   .err { color: #ff9aac; margin-top: 10px; min-height: 1.4em; }
 
   /* экран тренировки */
+  .phase { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; padding: 12px 18px; border-radius: var(--r); border: 1px solid #2f5d57; background: #10302c; }
+  .phase b { font-size: 22px; letter-spacing: .06em; color: var(--speed); }
+  .phase span { color: var(--dim); }
+  .phase.rest { border-color: #5d4a2a; background: #2e2412; } .phase.rest b { color: var(--force); }
   .top { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 14px; }
   @media (max-width: 760px) { .top { grid-template-columns: 1fr; } }
   .metric .lbl { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
@@ -67,7 +79,7 @@
   .row4 .val { font-size: 40px; }
   .c-force { color: var(--force); } .c-hr { color: var(--hr); }
   .bar { height: 10px; background: #0d141c; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-top: 10px; }
-  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22b8a4, #3fe0ca); transition: width .6s linear; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22b8a4, #3fe0ca); transition: width .3s linear; }
   .chartcard { margin-top: 14px; }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--dim); }
   .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
@@ -78,13 +90,21 @@
   .sumgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
   @media (max-width: 760px) { .sumgrid { grid-template-columns: 1fr 1fr; } }
   .sumgrid .val { font-size: 34px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: right; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); padding: 6px 10px; }
+  td { text-align: right; padding: 9px 10px; border-top: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child, .l { text-align: left; }
+  tr.rest td { color: var(--dim); }
+  #jList tr.row { cursor: pointer; } #jList tr.row:hover td { background: #ffffff08; }
+  .tablewrap { overflow-x: auto; }
   .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="brand">KAYAK<span>FIRST</span> · тренировка</div>
+    <div class="brand">KAYAK<span>FIRST</span></div>
+    <nav id="nav"><button data-go="setup" class="sel">Тренировка</button><button data-go="journal">Журнал</button></nav>
     <div class="chips"><span class="chip" id="chipErg">тренажёр</span><span class="chip" id="chipHr">пульс</span></div>
   </header>
 
@@ -108,16 +128,26 @@
         <label class="f">Вес, кг <input type="number" id="weight" min="30" max="150" value="75"></label>
         <label class="f">Вес лодки, кг <input type="number" id="boat" min="0" max="40" value="12"></label>
         <label class="f">Поправка скорости <input type="number" id="coef" min="0.5" max="2" step="0.01" value="1.00"></label>
+        <div class="f">Скорость показывать в
+          <div class="seg small" id="segUnit"><button data-unit="kmh">км/ч</button><button data-unit="ms">м/с</button></div>
+        </div>
         <div class="hint">Поправка умножает скорость и дистанцию тренажёра. 1.00 — показывать как есть.</div>
       </div>
     </div>
     <div class="card" style="margin-top:14px">
       <h2>Тренировка</h2>
       <div class="seg" id="segType">
-        <button data-type="dist">Дистанция</button><button data-type="time">Время</button><button data-type="free">Свободная</button>
+        <button data-type="dist">Дистанция</button><button data-type="time">Время</button><button data-type="int">Интервалы</button><button data-type="free">Свободная</button>
       </div>
       <div class="presets" id="presets"></div>
       <label class="f hidden" id="customRow"><span id="customLbl">Своя дистанция, м</span> <input type="number" id="custom" min="1"></label>
+      <div class="introw hidden" id="intRow">
+        <label>Повторов <input type="number" id="intReps" min="1" max="50"></label>
+        <label>Работа <input type="number" id="intWork" min="1">
+          <select id="intBy"><option value="time">секунд</option><option value="dist">метров</option></select></label>
+        <label>Отдых, секунд <input type="number" id="intRest" min="0"></label>
+      </div>
+      <div class="hint hidden" id="intHint"></div>
     </div>
     <div style="margin-top:16px"><button class="primary big" id="btnStart" disabled>Подключите тренажёр</button></div>
     <div class="err" id="setupErr"></div>
@@ -125,11 +155,12 @@
 
   <!-- ============ Тренировка ============ -->
   <section id="scrRun" class="hidden">
+    <div class="phase hidden" id="phase"><b id="phName"></b><span id="phNext"></span></div>
     <div class="top">
       <div class="card metric hero">
         <div class="lbl">Скорость</div>
-        <div class="val"><span id="vSpeed">0.00</span><small>м/с</small></div>
-        <div class="sub">500 м за <span id="vPace">—</span> · средняя <span id="vAvg">0.00</span> м/с</div>
+        <div class="val"><span id="vSpeed">0</span><small class="uSpeed"></small></div>
+        <div class="sub">500 м за <span id="vPace">—</span> · средняя <span id="vAvg">0</span> <span class="uSpeed"></span></div>
       </div>
       <div class="card metric">
         <div class="lbl" id="lblMain">Дистанция</div>
@@ -138,8 +169,8 @@
         <div class="bar" id="barWrap"><i id="bar"></i></div>
       </div>
       <div class="card metric">
-        <div class="lbl" id="lblSecond">Время</div>
-        <div class="val"><span id="vSecond">0:00</span></div>
+        <div class="lbl">Время</div>
+        <div class="val"><span id="vTime">0:00</span></div>
         <div class="sub" id="vEta">&nbsp;</div>
       </div>
     </div>
@@ -151,7 +182,7 @@
     </div>
     <div class="card chartcard">
       <div class="legend">
-        <span><i style="background:var(--speed)"></i>скорость, м/с</span>
+        <span><i style="background:var(--speed)"></i>скорость, <span class="uSpeed"></span></span>
         <span><i style="background:var(--force)"></i>усилие, Н</span>
         <span id="legHr" class="hidden"><i style="background:var(--hr)"></i>пульс, уд/мин</span>
       </div>
@@ -160,15 +191,19 @@
     <div class="actions"><button class="danger" id="btnFinish">Завершить</button></div>
   </section>
 
-  <!-- ============ Итог ============ -->
+  <!-- ============ Итог (после тренировки и при просмотре из журнала) ============ -->
   <section id="scrSum" class="hidden">
     <div class="card">
       <h2 id="sumTitle">Итог тренировки</h2>
       <div class="sumgrid" id="sumGrid"></div>
     </div>
+    <div class="card chartcard hidden" id="lapsCard">
+      <h2>Отрезки</h2>
+      <div class="tablewrap"><table id="lapsTable"></table></div>
+    </div>
     <div class="card chartcard">
       <div class="legend">
-        <span><i style="background:var(--speed)"></i>скорость, м/с</span>
+        <span><i style="background:var(--speed)"></i>скорость, <span class="uSpeed"></span></span>
         <span><i style="background:var(--force)"></i>усилие, Н</span>
         <span id="legHr2" class="hidden"><i style="background:var(--hr)"></i>пульс, уд/мин</span>
       </div>
@@ -176,8 +211,30 @@
     </div>
     <div class="actions">
       <button class="primary" id="btnAgain">Новая тренировка</button>
+      <button id="btnToJournal">Журнал</button>
       <button id="btnCsv">Сохранить в файл (CSV)</button>
+      <button class="danger" id="btnDel">Удалить из журнала</button>
     </div>
+    <div class="hint" id="sumNote"></div>
+  </section>
+
+  <!-- ============ Журнал ============ -->
+  <section id="scrJournal" class="hidden">
+    <div class="card">
+      <h2>Всего</h2>
+      <div class="sumgrid" id="jTotals"></div>
+    </div>
+    <div class="card chartcard">
+      <h2>Тренировки</h2>
+      <div class="tablewrap"><table id="jList"></table></div>
+      <div class="hint" id="jEmpty">Пока пусто. Тренировка попадает сюда сама, когда заканчивается.</div>
+    </div>
+    <div class="actions">
+      <button id="btnExport">Сохранить журнал в файл</button>
+      <button id="btnImport">Загрузить журнал из файла</button>
+      <input type="file" id="fileImport" accept="application/json,.json" class="hidden">
+    </div>
+    <div class="hint">Журнал хранится в этом браузере на этом компьютере. Если очистить данные сайта, он пропадёт — сохраняйте его в файл.</div>
   </section>
 </div>
 
@@ -191,26 +248,63 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 // ---------- Настройки ----------
-const PRESETS = { dist: [200, 500, 1000, 2000, 5000], time: [60, 120, 300, 600, 1200] };
-const cfg = Object.assign({ weight: 75, boat: 12, coef: 1, type: 'dist', dist: 500, time: 300 },
+const PRESETS = {
+  dist: [200, 500, 1000, 2000, 5000],
+  time: [60, 120, 300, 600, 1200],
+  int: [
+    { reps: 10, by: 'time', work: 30, rest: 30 }, { reps: 8, by: 'time', work: 60, rest: 60 },
+    { reps: 5, by: 'time', work: 180, rest: 90 }, { reps: 6, by: 'dist', work: 250, rest: 90 },
+    { reps: 4, by: 'dist', work: 500, rest: 120 },
+  ],
+};
+const cfg = Object.assign({ weight: 75, boat: 12, coef: 1, unit: 'kmh', type: 'dist', dist: 500, time: 300,
+                            int: { reps: 8, by: 'time', work: 60, rest: 60 } },
                           JSON.parse(localStorage.getItem('kfApp') || '{}'));
 const saveCfg = () => localStorage.setItem('kfApp', JSON.stringify(cfg));
 
+// ---------- Форматы ----------
 function fmtTime(s) {
   s = Math.max(0, Math.round(s));
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
-const fmtDur = s => s % 60 ? fmtTime(s) : (s / 60) + ' мин';
+const fmtDur = s => s < 60 ? s + ' с' : s % 60 ? fmtTime(s) : (s / 60) + ' мин';
+const kmh = () => cfg.unit === 'kmh';
+const unitLbl = () => kmh() ? 'км/ч' : 'м/с';
+const fmtV = v => kmh() ? (v * 3.6).toFixed(1) : v.toFixed(2);      // внутри всё в м/с, перевод только при выводе
+const pace500 = v => v > 0.3 ? fmtTime(500 / v) : '—';
+const fmtWork = i => i.by === 'time' ? fmtDur(i.work) : i.work + ' м';
+const intTitle = i => `${i.reps} × ${fmtWork(i)} через ${fmtDur(i.rest)}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const setUnits = () => document.querySelectorAll('.uSpeed').forEach(e => e.textContent = unitLbl());
+
+// План тренировки — список отрезков. Обычная тренировка — план из одного отрезка.
+function buildPlan() {
+  if (cfg.type === 'dist') return [{ kind: 'work', by: 'dist', value: cfg.dist }];
+  if (cfg.type === 'time') return [{ kind: 'work', by: 'time', value: cfg.time }];
+  if (cfg.type === 'free') return [{ kind: 'work', by: 'free', value: 0 }];
+  const p = [], i = cfg.int;
+  for (let n = 1; n <= i.reps; n++) {
+    p.push({ kind: 'work', by: i.by, value: i.work, n });
+    if (n < i.reps && i.rest > 0) p.push({ kind: 'rest', by: 'time', value: i.rest, n });
+  }
+  return p;
+}
+const shortTitle = () => cfg.type === 'dist' ? `${cfg.dist} м` : cfg.type === 'time' ? fmtDur(cfg.time) : cfg.type === 'int' ? intTitle(cfg.int) : '';
+const workoutTitle = () => ({ dist: 'Дистанция ', time: 'На время ', int: 'Интервалы ', free: 'Свободная' })[cfg.type] + shortTitle();
 
 function renderSetup() {
   $('weight').value = cfg.weight; $('boat').value = cfg.boat; $('coef').value = Number(cfg.coef).toFixed(2);
   document.querySelectorAll('#segType button').forEach(b => b.classList.toggle('sel', b.dataset.type === cfg.type));
+  document.querySelectorAll('#segUnit button').forEach(b => b.classList.toggle('sel', b.dataset.unit === cfg.unit));
+  setUnits();
   const box = $('presets'); box.innerHTML = '';
+  const isInt = cfg.type === 'int', simple = cfg.type === 'dist' || cfg.type === 'time';
+  $('customRow').classList.toggle('hidden', !simple);
+  $('intRow').classList.toggle('hidden', !isInt); $('intHint').classList.toggle('hidden', !isInt);
   if (cfg.type === 'free') {
     box.innerHTML = '<span class="hint" style="margin:0">Без цели: гребите сколько хотите и нажмите «Завершить».</span>';
-    $('customRow').classList.add('hidden');
-  } else {
+  } else if (simple) {
     const cur = cfg[cfg.type];
     for (const v of PRESETS[cfg.type]) {
       const b = document.createElement('button');
@@ -219,14 +313,24 @@ function renderSetup() {
       b.onclick = () => { cfg[cfg.type] = v; saveCfg(); renderSetup(); };
       box.appendChild(b);
     }
-    $('customRow').classList.remove('hidden');
     $('customLbl').textContent = cfg.type === 'dist' ? 'Своя дистанция, м' : 'Своё время, мин';
     $('custom').value = PRESETS[cfg.type].includes(cur) ? '' : (cfg.type === 'dist' ? cur : +(cur / 60).toFixed(1));
+  } else {
+    const i = cfg.int;
+    for (const p of PRESETS.int) {
+      const b = document.createElement('button');
+      b.textContent = intTitle(p);
+      b.classList.toggle('sel', p.reps === i.reps && p.by === i.by && p.work === i.work && p.rest === i.rest);
+      b.onclick = () => { cfg.int = { ...p }; saveCfg(); renderSetup(); };
+      box.appendChild(b);
+    }
+    $('intReps').value = i.reps; $('intWork').value = i.work; $('intBy').value = i.by; $('intRest').value = i.rest;
+    const total = i.by === 'time' ? `всего ${fmtTime(i.reps * i.work + (i.reps - 1) * i.rest)}` : `работа ${i.reps * i.work} м, отдых ${fmtTime((i.reps - 1) * i.rest)}`;
+    $('intHint').textContent = `${intTitle(i)} — ${total}. Смена отрезка — звуковой сигнал.`;
   }
   const ready = erg.connected;
   $('btnStart').disabled = !ready;
-  $('btnStart').textContent = !ready ? 'Подключите тренажёр'
-    : cfg.type === 'dist' ? `Старт · ${cfg.dist} м` : cfg.type === 'time' ? `Старт · ${fmtDur(cfg.time)}` : 'Старт';
+  $('btnStart').textContent = !ready ? 'Подключите тренажёр' : shortTitle() ? 'Старт · ' + shortTitle() : 'Старт';
 }
 
 // ---------- Тренажёр ----------
@@ -305,30 +409,49 @@ const hrm = {
 const demo = {
   on: false, t: 0, dist: 0,
   command(text) {
-    if (text === '9;1') { this.on = true; this.t = 0; this.dist = 0; erg.onLine && erg.onLine('9;1;1;' + Date.now()); }
+    if (text === '9;1') { this.on = true; this.t = 0; this.dist = 0; }
     else if (text === '9;3') this.on = false;
     else if (text === '6') {
       if (this.on) this.t++;
-      const pull = this.on && this.t > 2;
-      const v = pull ? 2.9 + 0.5 * Math.sin(this.t / 9) + 0.15 * Math.sin(this.t * 1.7) : 0;
-      const spm = pull ? Math.round(72 + 8 * Math.sin(this.t / 13)) : 0;
-      const f = pull ? Math.round(70 + 25 * Math.sin(this.t / 9 + 0.6) + 6 * Math.sin(this.t * 2.1)) : 0;
+      const resting = plan[segIdx] && plan[segIdx].kind === 'rest';
+      const pull = this.on && this.t > 2, k = resting ? 0.45 : 1;
+      const v = pull ? k * (2.9 + 0.5 * Math.sin(this.t / 9) + 0.15 * Math.sin(this.t * 1.7)) : 0;
+      const spm = pull ? Math.round(k * (72 + 8 * Math.sin(this.t / 13)) + (resting ? 15 : 0)) : 0;
+      const f = pull ? Math.round(k * (70 + 25 * Math.sin(this.t / 9 + 0.6) + 6 * Math.sin(this.t * 2.1))) : 0;
       this.dist += v;
       const p = new Array(24).fill('0'); p[0] = '6'; p[1] = String(Date.now());
       p[7] = pull ? '1' : '0'; p[9] = String(Math.round(this.dist)); p[11] = v.toFixed(2);
       p[13] = String(spm); p[21] = String(f); p[22] = String(this.t); p[23] = '1';
       erg.onLine && erg.onLine(p.join(';'));
-      hrm.bpm = Math.round(120 + Math.min(45, this.t / 2) + 3 * Math.sin(this.t / 5)); hrm.last = performance.now();
+      hrm.bpm = Math.round(120 + Math.min(45, this.t / 2) + 3 * Math.sin(this.t / 5) - (resting ? 12 : 0)); hrm.last = performance.now();
       if (state === 'run' && hrm.connected) $('vHr').textContent = hrm.bpm;
     }
   },
 };
 
-// ---------- Тренировка ----------
-let state = 'setup';                  // setup → prep → run → sum
-let samples = [], startedAt = 0, baseDist = null, ticker = null, wake = null;
+// ---------- Звук: сигналы смены отрезков ----------
+let audio = null;
+function beep(freq, ms) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + ms / 1000);
+    o.start(); o.stop(audio.currentTime + ms / 1000);
+  } catch (e) {}
+}
 
-function show(scr) { for (const s of ['scrSetup', 'scrRun', 'scrSum']) $(s).classList.toggle('hidden', s !== scr); }
+// ---------- Тренировка ----------
+let state = 'setup';                  // setup → prep → run → sum; journal — журнал и просмотр записи из него
+let samples = [], laps = [], plan = [], segIdx = 0, segT0 = 0, segD0 = 0, lastBeep = -1;
+let startedAt = 0, startedDate = null, baseDist = null, ticker = null, wake = null, viewW = null, viewFromJournal = false;
+
+function show(scr) {
+  for (const s of ['scrSetup', 'scrRun', 'scrSum', 'scrJournal']) $(s).classList.toggle('hidden', s !== scr);
+  $('nav').classList.toggle('hidden', scr === 'scrRun');
+  const inJournal = scr === 'scrJournal' || (scr === 'scrSum' && viewFromJournal);
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('sel', (b.dataset.go === 'journal') === inJournal));
+}
 function chips() {
   $('chipErg').classList.toggle('on', erg.connected); $('chipErg').textContent = erg.connected ? erg.name : 'тренажёр';
   $('chipHr').classList.toggle('on', hrm.connected); $('chipHr').textContent = hrm.connected ? hrm.name : 'пульс';
@@ -339,26 +462,31 @@ function chips() {
 }
 function overlay(n, t) { $('overlay').style.display = n === null ? 'none' : 'flex'; $('ovN').textContent = n ?? ''; $('ovT').textContent = t ?? ''; }
 
+const curT = () => (performance.now() - startedAt) / 1000;
+const curDist = () => samples.length ? samples[samples.length - 1].dist : 0;
+
 async function startWorkout() {
   state = 'prep'; $('setupErr').textContent = '';
+  beep(1, 1);                         // браузер разрешает звук только после нажатия — открываем его здесь
   try {
     // Порядок как в приложениях KayakFit и TrackMyIndoorWorkout: без него «Старт» таймер тренажёра не запускает.
     const now = new Date();
     const hs = `21;${Math.floor(now / 1000)};${-now.getTimezoneOffset()};${Math.round(cfg.weight)};${Math.round(cfg.boat)}`;
     const steps = [['1', 2000], ['1', 3000], [hs, 3000], ['5;0;2;4;14;17', 3000]];
-    const total = DEMO ? 3 : 11; let left = total;
+    let left = DEMO ? 3 : 11;
     const cd = setInterval(() => overlay(Math.max(0, --left), 'Готовим тренажёр…'), 1000);
     overlay(left, 'Готовим тренажёр…');
     try { for (const [cmd, pause] of steps) { await erg.send(cmd); await sleep(DEMO ? 700 : pause); } }
     finally { clearInterval(cd); }
-    samples = []; baseDist = null;
+    samples = []; laps = []; baseDist = null; plan = buildPlan(); viewW = null; viewFromJournal = false;
     erg.onLine = onLine;
     await erg.send('9;1');
-    startedAt = performance.now();
+    startedAt = performance.now(); startedDate = new Date();
     erg.poll(true);
     overlay('GO', 'Гребите!'); setTimeout(() => overlay(null), 900);
     state = 'run'; prepareRunScreen(); show('scrRun');
-    ticker = setInterval(tick, 250);
+    startSegment(0);
+    ticker = setInterval(tick, 200);
     try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
   } catch (e) {
     overlay(null); state = 'setup'; show('scrSetup');
@@ -367,18 +495,54 @@ async function startWorkout() {
 }
 
 function prepareRunScreen() {
-  const byTime = cfg.type === 'time';
-  $('lblMain').textContent = byTime ? 'Осталось' : 'Дистанция';
-  $('uMain').textContent = byTime ? '' : 'м';
-  $('lblSecond').textContent = byTime ? 'Дистанция' : 'Время';
-  $('barWrap').classList.toggle('hidden', cfg.type === 'free');
-  $('vTarget').innerHTML = cfg.type === 'dist' ? `из ${cfg.dist} м` : cfg.type === 'time' ? `из ${fmtDur(cfg.time)}` : '&nbsp;';
+  setUnits();
   $('legHr').classList.toggle('hidden', !hrm.connected);
+  $('phase').classList.toggle('hidden', plan.length < 2);
   $('vHr').textContent = '—';
-  for (const id of ['vSpeed', 'vAvg']) $(id).textContent = '0.00';
+  $('vSpeed').textContent = fmtV(0); $('vAvg').textContent = fmtV(0);
   $('vSpm').textContent = '0'; $('vForce').textContent = '0'; $('vDps').textContent = '—'; $('vPace').textContent = '—';
+  $('vTime').textContent = '0:00'; $('vEta').innerHTML = '&nbsp;';
   $('bar').style.width = '0';
-  drawChart($('chart'));
+  drawChart($('chart'), samples, laps);
+}
+
+// ----- отрезки -----
+const segLabel = seg => seg.kind === 'rest' ? 'отдых ' + fmtDur(seg.value) : 'работа ' + (seg.by === 'time' ? fmtDur(seg.value) : seg.value + ' м');
+function startSegment(i) {
+  segIdx = i; segT0 = curT(); segD0 = curDist(); lastBeep = -1;
+  const seg = plan[i], reps = plan.filter(s => s.kind === 'work').length;
+  if (plan.length > 1) {
+    $('phase').classList.toggle('rest', seg.kind === 'rest');
+    $('phName').textContent = seg.kind === 'rest' ? 'ОТДЫХ' : `РАБОТА ${seg.n} / ${reps}`;
+    $('phNext').textContent = plan[i + 1] ? 'дальше: ' + segLabel(plan[i + 1]) : 'последний отрезок';
+    if (i > 0) beep(seg.kind === 'work' ? 1320 : 660, 700);
+  }
+  $('lblMain').textContent = seg.by === 'time' ? 'Осталось' : 'Дистанция';
+  $('uMain').textContent = seg.by === 'time' ? '' : 'м';
+  $('barWrap').classList.toggle('hidden', seg.by === 'free');
+  $('vTarget').innerHTML = seg.by === 'dist' ? `из ${seg.value} м` : seg.by === 'time' ? `из ${fmtDur(seg.value)}` : '&nbsp;';
+  updateSegment();
+}
+function closeSegment() {
+  const seg = plan[segIdx];
+  laps.push({ kind: seg.kind, n: seg.n || 1, seg: segIdx, t0: segT0, t1: curT(), d0: segD0, d1: curDist() });
+}
+function updateSegment() {            // показ остатка и проверка конца отрезка
+  if (state !== 'run') return;
+  const seg = plan[segIdx], t = curT() - segT0, d = curDist() - segD0;
+  let done = false;
+  if (seg.by === 'time') {
+    const left = seg.value - t;
+    $('vMain').textContent = fmtTime(Math.ceil(Math.max(0, left)));
+    $('bar').style.width = Math.min(100, t / seg.value * 100) + '%';
+    const sec = Math.ceil(left);
+    if (plan.length > 1 && sec <= 3 && sec >= 1 && sec !== lastBeep) { lastBeep = sec; beep(880, 120); }
+    done = left <= 0;
+  } else {
+    $('vMain').textContent = Math.round(d);
+    if (seg.by === 'dist') { $('bar').style.width = Math.min(100, d / seg.value * 100) + '%'; done = d >= seg.value; }
+  }
+  if (done) { closeSegment(); if (segIdx + 1 < plan.length) startSegment(segIdx + 1); else finish(true); }
 }
 
 function onLine(line) {
@@ -389,96 +553,111 @@ function onLine(line) {
   if (baseDist === null) baseDist = rawDist;            // на случай, если тренажёр не обнулил дистанцию
   const k = Number(cfg.coef) || 1;
   const s = {
-    t: (performance.now() - startedAt) / 1000,
-    dist: (rawDist - baseDist) * k,
+    t: curT(), dist: (rawDist - baseDist) * k,
     v: Number(p[11]) * k, spm: Number(p[13]), force: Number(p[21]),
-    active: p[7] === '1', hr: hrm.value(),
+    active: p[7] === '1', hr: hrm.value(), seg: segIdx,
   };
   if (!s.active) { s.v = 0; s.spm = 0; s.force = 0; }    // тренажёр после остановки повторяет последние цифры
   if (![s.dist, s.v, s.spm, s.force].every(Number.isFinite)) return;
   samples.push(s);
   render(s);
-  if (cfg.type === 'dist' && s.dist >= cfg.dist) finish();
+  updateSegment();
 }
 
-function stats() {
-  const act = samples.filter(s => s.active);
+// Средние — только по секундам, где шла гребля. list — отсчёты всей тренировки или одного отрезка.
+function calcStats(list) {
+  const act = list.filter(s => s.active);
   const avg = (a, f) => a.length ? a.reduce((x, s) => x + f(s), 0) / a.length : 0;
-  const hrs = samples.filter(s => s.hr).map(s => s.hr);
-  const last = samples[samples.length - 1];
+  const hrs = list.filter(s => s.hr).map(s => s.hr);
   return {
-    dist: last ? last.dist : 0, time: last ? last.t : 0, activeTime: act.length,
-    vAvg: avg(act, s => s.v), vMax: Math.max(0, ...samples.map(s => s.v)),
-    spmAvg: avg(act, s => s.spm), fAvg: avg(act, s => s.force), fMax: Math.max(0, ...samples.map(s => s.force)),
+    vAvg: avg(act, s => s.v), vMax: Math.max(0, ...list.map(s => s.v)),
+    spmAvg: avg(act, s => s.spm), fAvg: avg(act, s => s.force), fMax: Math.max(0, ...list.map(s => s.force)),
     hrAvg: hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : null, hrMax: hrs.length ? Math.max(...hrs) : null,
   };
 }
-const pace500 = v => v > 0.3 ? fmtTime(500 / v) : '—';
 
 function render(s) {
-  const st = stats();
-  $('vSpeed').textContent = s.v.toFixed(2);
+  $('vSpeed').textContent = fmtV(s.v);
   $('vPace').textContent = pace500(s.v);
-  $('vAvg').textContent = st.vAvg.toFixed(2);
+  $('vAvg').textContent = fmtV(calcStats(samples).vAvg);
   $('vSpm').textContent = Math.round(s.spm);
   $('vForce').textContent = Math.round(s.force);
   $('vDps').textContent = s.spm > 10 ? (s.v * 60 / s.spm).toFixed(2) : '—';
-  if (cfg.type !== 'time') {
-    $('vMain').textContent = Math.round(s.dist);
-    if (cfg.type === 'dist') {
-      $('bar').style.width = Math.min(100, s.dist / cfg.dist * 100) + '%';
-      const left = cfg.dist - s.dist;
-      $('vEta').textContent = s.v > 0.3 && left > 0 ? `до финиша ≈ ${fmtTime(left / s.v)}` : ' ';
-    }
-  } else {
-    $('vSecond').textContent = Math.round(s.dist) + ' м';
+  const seg = plan[segIdx];
+  if (plan.length > 1 || seg.by === 'time') $('vEta').textContent = `всего ${Math.round(s.dist)} м`;
+  else if (seg.by === 'dist') {
+    const left = seg.value - s.dist;
+    $('vEta').textContent = s.v > 0.3 && left > 0 ? `до финиша ≈ ${fmtTime(left / s.v)}` : ' ';
   }
-  drawChart($('chart'));
+  drawChart($('chart'), samples, laps);
 }
 
 function tick() {                     // время идёт по часам компьютера, а не по ответам тренажёра
   if (state !== 'run') return;
-  const t = (performance.now() - startedAt) / 1000;
-  if (cfg.type === 'time') {
-    const left = cfg.time - t;
-    $('vMain').textContent = fmtTime(left);
-    $('bar').style.width = Math.min(100, t / cfg.time * 100) + '%';
-    if (left <= 0) finish();
-  } else {
-    $('vSecond').textContent = fmtTime(t);
-  }
+  $('vTime').textContent = fmtTime(curT());
+  updateSegment();
 }
 
-async function finish() {
+async function finish(completed) {
   if (state !== 'run') return;
+  if (completed !== true) closeSegment();               // остановили вручную — записываем неполный отрезок
+  const total = curT();
   state = 'sum';
   clearInterval(ticker); erg.poll(false);
   erg.send('9;3').catch(() => {});
   try { wake && wake.release(); } catch (e) {}
-  const st = stats();
-  const title = cfg.type === 'dist' ? `Дистанция ${cfg.dist} м` : cfg.type === 'time' ? `Тренировка на ${fmtDur(cfg.time)}` : 'Свободная тренировка';
-  $('sumTitle').textContent = 'Итог · ' + title;
+  if (completed === true && plan.length > 1) { beep(1320, 250); setTimeout(() => beep(1320, 250), 350); setTimeout(() => beep(1760, 900), 700); }
+  const w = {
+    id: startedDate.getTime(), date: startedDate.toISOString(), title: workoutTitle(), type: cfg.type,
+    completed: completed === true, coef: Number(cfg.coef), weight: cfg.weight,
+    dist: curDist(), time: total, stats: calcStats(samples), multi: plan.length > 1, laps, samples,
+  };
+  let note = 'Слишком короткая тренировка — в журнал не записана.';
+  if (samples.length >= 5) {
+    try { await journal.put(w); note = 'Тренировка сохранена в журнал.'; }
+    catch (e) { console.error(e); note = 'Не удалось записать в журнал: ' + e.message; }
+  }
+  showSummary(w, false, note);
+}
+
+function onErgLost() {
+  chips();
+  if (state === 'run') finish(false).then(() => { $('sumNote').textContent += ' Связь с тренажёром потеряна.'; });
+  else if (state === 'setup') renderSetup();
+}
+
+// ---------- Итог: общий показ для законченной тренировки и для записи из журнала ----------
+function showSummary(w, fromJournal, note) {
+  viewW = w; viewFromJournal = fromJournal; state = fromJournal ? 'journal' : 'sum';
+  setUnits();
+  const st = w.stats, d = new Date(w.date);
+  $('sumTitle').textContent = `${w.title} · ${d.toLocaleDateString('ru')} ${d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}` + (w.completed ? '' : ' · остановлена досрочно');
   const cells = [
-    ['Дистанция', Math.round(st.dist), 'м'], ['Время', fmtTime(st.time), ''],
-    ['Средняя скорость', st.vAvg.toFixed(2), 'м/с'], ['500 м в среднем', pace500(st.vAvg), ''],
-    ['Макс. скорость', st.vMax.toFixed(2), 'м/с'], ['Средний темп', Math.round(st.spmAvg), 'гр/мин'],
+    ['Дистанция', Math.round(w.dist), 'м'], ['Время', fmtTime(w.time), ''],
+    ['Средняя скорость', fmtV(st.vAvg), unitLbl()], ['500 м в среднем', pace500(st.vAvg), ''],
+    ['Макс. скорость', fmtV(st.vMax), unitLbl()], ['Средний темп', Math.round(st.spmAvg), 'гр/мин'],
     ['Среднее усилие', Math.round(st.fAvg), 'Н'], ['Макс. усилие', Math.round(st.fMax), 'Н'],
   ];
   if (st.hrAvg) cells.push(['Средний пульс', Math.round(st.hrAvg), 'уд/мин'], ['Макс. пульс', st.hrMax, 'уд/мин']);
   $('sumGrid').innerHTML = cells.map(([l, v, u]) =>
     `<div class="metric"><div class="lbl">${l}</div><div class="val">${v}<small>${u}</small></div></div>`).join('');
+  $('lapsCard').classList.toggle('hidden', !w.multi);
+  if (w.multi) {
+    const rows = w.laps.map(l => {
+      const s = calcStats(w.samples.filter(x => x.seg === l.seg));
+      return `<tr class="${l.kind}"><td>${l.kind === 'rest' ? 'отдых' : 'Работа ' + l.n}</td><td>${Math.round(l.d1 - l.d0)}</td><td>${fmtTime(l.t1 - l.t0)}</td>` +
+             `<td>${fmtV(s.vAvg)}</td><td>${pace500(s.vAvg)}</td><td>${Math.round(s.spmAvg)}</td><td>${Math.round(s.fAvg)}</td><td>${s.hrAvg ? Math.round(s.hrAvg) : '—'}</td></tr>`;
+    }).join('');
+    $('lapsTable').innerHTML = `<tr><th>Отрезок</th><th>Метры</th><th>Время</th><th>Скорость, ${unitLbl()}</th><th>500 м</th><th>Темп</th><th>Усилие, Н</th><th>Пульс</th></tr>` + rows;
+  }
   $('legHr2').classList.toggle('hidden', !st.hrAvg);
-  show('scrSum'); drawChart($('chart2'));
+  $('btnDel').classList.toggle('hidden', !fromJournal);
+  $('sumNote').textContent = note || '';
+  show('scrSum'); drawChart($('chart2'), w.samples, w.laps);
 }
 
-function onErgLost() {
-  chips();
-  if (state === 'run') { finish(); $('sumTitle').textContent += ' · связь с тренажёром потеряна'; }
-  else if (state === 'setup') renderSetup();
-}
-
-// ---------- График: скорость (левая шкала), усилие (правая), пульс ----------
-function drawChart(cv) {
+// ---------- График: скорость (левая шкала), усилие (правая), пульс; отдых — светлые полосы ----------
+function drawChart(cv, data, lapList) {
   const css = getComputedStyle(document.documentElement);
   const col = n => css.getPropertyValue(n).trim();
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -486,43 +665,93 @@ function drawChart(cv) {
   cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr);
   const L = 38, R = 40, T = 10, B = 22, w = W - L - R, h = H - T - B;
-  const tMax = Math.max(60, samples.length ? samples[samples.length - 1].t : 0);
-  const vMax = Math.max(4, Math.ceil(Math.max(0, ...samples.map(s => s.v))));
-  const fMax = Math.max(100, Math.ceil(Math.max(0, ...samples.map(s => s.force)) / 50) * 50);
-  const x = t => L + t / tMax * w, yv = v => T + h - v / vMax * h, yf = f => T + h - f / fMax * h;
+  const ku = kmh() ? 3.6 : 1;
+  const tMax = Math.max(60, data.length ? data[data.length - 1].t : 0);
+  const top = Math.max(0, ...data.map(s => s.v)) * ku;
+  const vMax = kmh() ? Math.max(16, Math.ceil(top / 4) * 4) : Math.max(4, Math.ceil(top));
+  const fMax = Math.max(100, Math.ceil(Math.max(0, ...data.map(s => s.force)) / 50) * 50);
+  const x = t => L + t / tMax * w, yv = v => T + h - v * ku / vMax * h, yf = f => T + h - f / fMax * h;
+  for (const l of lapList || []) if (l.kind === 'rest') { g.fillStyle = '#ffffff0d'; g.fillRect(x(l.t0), T, x(l.t1) - x(l.t0), h); }
   g.font = '11px system-ui'; g.textBaseline = 'middle';
   for (let i = 0; i <= 4; i++) {
     const y = T + h * i / 4;
     g.strokeStyle = col('--line'); g.lineWidth = 1; g.beginPath(); g.moveTo(L, y + .5); g.lineTo(L + w, y + .5); g.stroke();
-    g.fillStyle = col('--speed'); g.textAlign = 'right'; g.fillText((vMax * (4 - i) / 4).toFixed(1), L - 6, y);
+    g.fillStyle = col('--speed'); g.textAlign = 'right'; g.fillText((vMax * (4 - i) / 4).toFixed(kmh() ? 0 : 1), L - 6, y);
     g.fillStyle = col('--force'); g.textAlign = 'left'; g.fillText(Math.round(fMax * (4 - i) / 4), L + w + 6, y);
   }
   g.fillStyle = col('--dim'); g.textAlign = 'center';
   const stepT = tMax <= 120 ? 15 : tMax <= 600 ? 60 : tMax <= 1800 ? 300 : 600;
   for (let t = 0; t <= tMax; t += stepT) g.fillText(fmtTime(t), x(t), H - 9);
-  if (!samples.length) return;
-  const path = f => { g.beginPath(); samples.forEach((s, i) => i ? g.lineTo(x(s.t), f(s)) : g.moveTo(x(s.t), f(s))); };
-  // усилие — заливка
-  path(s => yf(s.force)); g.lineTo(x(samples[samples.length - 1].t), T + h); g.lineTo(x(samples[0].t), T + h); g.closePath();
+  if (!data.length) return;
+  const path = f => { g.beginPath(); data.forEach((s, i) => i ? g.lineTo(x(s.t), f(s)) : g.moveTo(x(s.t), f(s))); };
+  path(s => yf(s.force)); g.lineTo(x(data[data.length - 1].t), T + h); g.lineTo(x(data[0].t), T + h); g.closePath();
   g.fillStyle = col('--force') + '2e'; g.fill();
   path(s => yf(s.force)); g.strokeStyle = col('--force'); g.lineWidth = 1.5; g.stroke();
-  // пульс — тонкая линия по своей шкале 60–200
-  const hs = samples.filter(s => s.hr);
-  if (hs.length > 1) {
+  const hs = data.filter(s => s.hr);
+  if (hs.length > 1) {                // пульс — по своей шкале 60–200, без подписей
     g.beginPath(); hs.forEach((s, i) => { const y = T + h - (Math.min(200, Math.max(60, s.hr)) - 60) / 140 * h; i ? g.lineTo(x(s.t), y) : g.moveTo(x(s.t), y); });
     g.strokeStyle = col('--hr'); g.lineWidth = 1.5; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
   }
-  // скорость — главная линия
   path(s => yv(s.v)); g.strokeStyle = col('--speed'); g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke();
 }
 
-function saveCsv() {
-  const rows = ['время_с;дистанция_м;скорость_м_с;темп_гр_мин;усилие_Н;пульс;гребля'];
-  for (const s of samples) rows.push([s.t.toFixed(1), s.dist.toFixed(1), s.v.toFixed(2), s.spm, s.force, s.hr ?? '', s.active ? 1 : 0].join(';'));
+// ---------- Журнал тренировок: IndexedDB, одна запись — одна тренировка со всеми отсчётами ----------
+const journal = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DEMO ? 'kfJournalDemo' : 'kfJournal', 1);     // демо-заезды лежат отдельно от настоящих
+      r.onupgradeneeded = () => r.result.createObjectStore('workouts', { keyPath: 'id' });
+      r.onsuccess = () => res(this.db = r.result); r.onerror = () => rej(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('workouts', mode), rq = fn(tx.objectStore('workouts'));
+      tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error);
+    });
+  },
+  put(w) { return this.run('readwrite', s => s.put(w)); },
+  del(id) { return this.run('readwrite', s => s.delete(id)); },
+  async all() { return (await this.run('readonly', s => s.getAll())).sort((a, b) => b.id - a.id); },
+};
+
+async function showJournal() {
+  state = 'journal'; viewW = null; viewFromJournal = false; show('scrJournal');
+  let list = [];
+  try { list = await journal.all(); } catch (e) { $('jEmpty').textContent = 'Журнал недоступен: ' + e.message; }
+  const sum = f => list.reduce((a, w) => a + f(w), 0);
+  $('jTotals').innerHTML = [['Тренировок', list.length, ''], ['Дистанция', (sum(w => w.dist) / 1000).toFixed(1), 'км'], ['Время', fmtTime(sum(w => w.time)), '']]
+    .map(([l, v, u]) => `<div class="metric"><div class="lbl">${l}</div><div class="val">${v}<small>${u}</small></div></div>`).join('');
+  $('jEmpty').classList.toggle('hidden', list.length > 0);
+  $('jList').innerHTML = !list.length ? '' :
+    `<tr><th>Дата</th><th class="l">Тренировка</th><th>Метры</th><th>Время</th><th>Скорость, ${unitLbl()}</th><th>500 м</th><th>Темп</th><th>Пульс</th></tr>` +
+    list.map(w => { const d = new Date(w.date);
+      return `<tr class="row" data-id="${w.id}"><td>${d.toLocaleDateString('ru')} ${d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}</td>` +
+             `<td class="l">${esc(w.title)}</td><td>${Math.round(w.dist)}</td><td>${fmtTime(w.time)}</td><td>${fmtV(w.stats.vAvg)}</td>` +
+             `<td>${pace500(w.stats.vAvg)}</td><td>${Math.round(w.stats.spmAvg)}</td><td>${w.stats.hrAvg ? Math.round(w.stats.hrAvg) : '—'}</td></tr>`; }).join('');
+  $('jList').querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showSummary(list.find(w => w.id === Number(tr.dataset.id)), true));
+}
+
+function download(name, text, type) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n') + '\r\n'], { type: 'text/csv' }));
-  a.download = 'kayakfirst_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv';
-  a.click(); URL.revokeObjectURL(a.href);
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+const stamp = d => new Date(d).toISOString().slice(0, 19).replace(/[:T]/g, '-');
+function saveCsv(w) {
+  const rows = ['время_с;дистанция_м;скорость_м_с;скорость_км_ч;темп_гр_мин;усилие_Н;пульс;гребля;отрезок'];
+  for (const s of w.samples) rows.push([s.t.toFixed(1), s.dist.toFixed(1), s.v.toFixed(2), (s.v * 3.6).toFixed(1), s.spm, s.force, s.hr ?? '', s.active ? 1 : 0, (s.seg ?? 0) + 1].join(';'));
+  download(`kayakfirst_${stamp(w.date)}.csv`, '﻿' + rows.join('\r\n') + '\r\n', 'text/csv');
+}
+async function importJournal(file) {
+  const data = JSON.parse(await file.text());
+  const list = Array.isArray(data) ? data : data.workouts;
+  if (!Array.isArray(list)) throw new Error('в файле нет списка тренировок');
+  let n = 0;
+  for (const w of list) if (w && Number.isFinite(w.id) && Array.isArray(w.samples) && w.stats) { await journal.put(w); n++; }
+  return n;
 }
 
 // ---------- Привязка ----------
@@ -532,9 +761,12 @@ async function tryConnect(dev) {
   catch (e) { if (!/cancel/i.test(e.message)) $('setupErr').textContent = 'Не удалось подключить: ' + e.message; }
   chips(); renderSetup();
 }
+const goSetup = () => { state = 'setup'; viewW = null; viewFromJournal = false; show('scrSetup'); renderSetup(); };
 $('btnErg').onclick = () => tryConnect(erg);
 $('btnHr').onclick = () => tryConnect(hrm);
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.go === 'journal' ? showJournal() : goSetup());
 document.querySelectorAll('#segType button').forEach(b => b.onclick = () => { cfg.type = b.dataset.type; saveCfg(); renderSetup(); });
+document.querySelectorAll('#segUnit button').forEach(b => b.onclick = () => { cfg.unit = b.dataset.unit; saveCfg(); renderSetup(); });
 for (const id of ['weight', 'boat', 'coef']) $(id).onchange = e => {
   const v = Number(e.target.value), lo = Number(e.target.min), hi = Number(e.target.max);
   cfg[id] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : cfg[id]; saveCfg(); renderSetup();
@@ -543,11 +775,34 @@ $('custom').onchange = e => {
   const v = Number(e.target.value); if (!(v > 0)) return;
   cfg[cfg.type] = cfg.type === 'dist' ? Math.round(v) : Math.round(v * 60); saveCfg(); renderSetup();
 };
+for (const id of ['intReps', 'intWork', 'intBy', 'intRest']) $(id).onchange = () => {
+  const n = (el, lo, hi, def) => { const v = Math.round(Number($(el).value)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+  cfg.int = { reps: n('intReps', 1, 50, 8), by: $('intBy').value, work: n('intWork', 1, 100000, 60), rest: n('intRest', 0, 3600, 60) };
+  saveCfg(); renderSetup();
+};
 $('btnStart').onclick = startWorkout;
-$('btnFinish').onclick = finish;
-$('btnAgain').onclick = () => { state = 'setup'; show('scrSetup'); renderSetup(); };
-$('btnCsv').onclick = saveCsv;
-addEventListener('resize', () => { if (state === 'run') drawChart($('chart')); if (state === 'sum') drawChart($('chart2')); });
+$('btnFinish').onclick = () => finish(false);
+$('btnAgain').onclick = goSetup;
+$('btnToJournal').onclick = showJournal;
+$('btnCsv').onclick = () => viewW && saveCsv(viewW);
+$('btnDel').onclick = async () => {
+  if (!viewW || !confirm('Удалить эту тренировку из журнала? Вернуть её будет нельзя.')) return;
+  await journal.del(viewW.id); showJournal();
+};
+$('btnExport').onclick = async () => {
+  const list = await journal.all();
+  download(`kayakfirst_journal_${stamp(Date.now())}.json`, JSON.stringify({ format: 'kayak-first-webapp journal', version: 1, workouts: list }), 'application/json');
+};
+$('btnImport').onclick = () => $('fileImport').click();
+$('fileImport').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const n = await importJournal(f); await showJournal(); alert(`Загружено тренировок: ${n}`); }
+  catch (err) { alert('Не удалось загрузить: ' + err.message); }
+};
+addEventListener('resize', () => {
+  if (state === 'run') drawChart($('chart'), samples, laps);
+  if (viewW && !$('scrSum').classList.contains('hidden')) drawChart($('chart2'), viewW.samples, viewW.laps);
+});
 
 if (!DEMO && !navigator.bluetooth) $('setupErr').textContent = 'Этот браузер не умеет Bluetooth. Откройте страницу в Chrome или Edge.';
 chips(); renderSetup();
