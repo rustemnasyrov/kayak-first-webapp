@@ -261,6 +261,18 @@
       <div class="tablewrap"><table id="jList"></table></div>
       <div class="hint" id="jEmpty">Пока пусто. Тренировка попадает сюда сама, когда заканчивается.</div>
     </div>
+    <div class="card chartcard" id="cloudCard">
+      <h2>Облако · Яндекс Диск</h2>
+      <div class="dev" style="padding:0">
+        <div><b id="cloudState">не подключено</b><small id="cloudInfo">Журнал будет сам сохраняться в папку «Приложения» на вашем Яндекс Диске и появляться на других устройствах.</small></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+          <button id="btnCloudSync" class="hidden">Синхронизировать</button>
+          <button id="btnCloudOff" class="hidden">Отключить</button>
+          <button id="btnCloudOn" class="primary">Подключить Яндекс Диск</button>
+        </div>
+      </div>
+      <div class="err" id="cloudErr" style="min-height:0"></div>
+    </div>
     <div class="actions">
       <button id="btnExport">Сохранить журнал в файл</button>
       <button id="btnImport">Загрузить журнал из файла</button>
@@ -649,7 +661,7 @@ async function finish(completed) {
   };
   let note = 'Слишком короткая тренировка — в журнал не записана.';
   if (samples.length >= 5) {
-    try { await journal.put(w); note = 'Тренировка сохранена в журнал.'; }
+    try { await journal.put(w); note = 'Тренировка сохранена в журнал.'; cloud.sync(); }
     catch (e) { console.error(e); note = 'Не удалось записать в журнал: ' + e.message; }
   }
   showSummary(w, false, note);
@@ -775,11 +787,176 @@ function download(name, text, type) {
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href);
 }
 const stamp = d => new Date(d).toISOString().slice(0, 19).replace(/[:T]/g, '-');
-function saveCsv(w) {
-  const rows = ['время_с;дистанция_м;скорость_м_с;скорость_км_ч;темп_гр_мин;усилие_Н;пульс;гребля;отрезок'];
-  for (const s of w.samples) rows.push([s.t.toFixed(1), s.dist.toFixed(1), s.v.toFixed(2), (s.v * 3.6).toFixed(1), s.spm, s.force, s.hr ?? '', s.active ? 1 : 0, (s.seg ?? 0) + 1].join(';'));
-  download(`kayakfirst_${stamp(w.date)}.csv`, '﻿' + rows.join('\r\n') + '\r\n', 'text/csv');
+// ---------- Файлы: одна тренировка — один CSV, плюс общий журнал одной строкой на тренировку ----------
+// Разделитель «;», дробная часть через запятую — так файл сразу открывается в русском Excel. При чтении принимаются и точка, и запятая.
+const num = (x, d) => Number(x).toFixed(d).replace('.', ',');
+const parseNum = x => Number(String(x).trim().replace(',', '.'));
+const pad2 = n => String(n).padStart(2, '0');
+const TYPE_RU = { dist: 'дистанция', time: 'время', int: 'интервалы', free: 'свободная' };
+const localStamp = id => { const d = new Date(id); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`; };
+// В имени файла есть id тренировки (время старта, мс): по нему файлы сопоставляются между устройствами.
+const fileName = w => `${localStamp(w.id)}_${TYPE_RU[w.type] || 'тренировка'}_${w.id}.csv`;
+const idOfName = n => { const m = /_(\d{12,14})\.csv$/.exec(n); return m ? Number(m[1]) : null; };
+const csvText = rows => '﻿' + rows.join('\r\n') + '\r\n';
+
+function workoutCsv(w) {
+  const kind = {}; for (const l of w.laps || []) kind[l.seg] = l.kind;
+  const rows = [
+    'параметр;значение', 'формат;kayak-first-webapp тренировка 1', `id;${w.id}`, `начало;${w.date}`,
+    `тренировка;${String(w.title).replace(/;/g, ',')}`, `тип;${w.type}`, `завершена;${w.completed ? 'да' : 'нет'}`,
+    `поправка скорости;${num(w.coef ?? 1, 2)}`, `вес, кг;${w.weight ?? ''}`,
+    `дистанция, м;${num(w.dist, 1)}`, `время, с;${num(w.time, 1)}`, '',
+    'время_с;дистанция_м;скорость_м_с;скорость_км_ч;темп_гр_мин;усилие_Н;пульс;гребля;отрезок;вид',
+  ];
+  for (const x of w.samples) rows.push([num(x.t, 1), num(x.dist, 1), num(x.v, 2), num(x.v * 3.6, 1), Math.round(x.spm), Math.round(x.force),
+    x.hr ?? '', x.active ? 1 : 0, (x.seg ?? 0) + 1, kind[x.seg ?? 0] === 'rest' ? 'отдых' : 'работа'].join(';'));
+  return csvText(rows);
 }
+
+function parseWorkoutCsv(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
+  const head = {}; let i = 0;
+  for (; i < lines.length && lines[i].trim() !== ''; i++) { const k = lines[i].indexOf(';'); if (k > 0) head[lines[i].slice(0, k).trim()] = lines[i].slice(k + 1).trim(); }
+  const id = Number(head['id']);
+  if (!/kayak-first-webapp/.test(head['формат'] || '') || !Number.isFinite(id)) return null;
+  const samples = [], kinds = {};
+  for (i += 2; i < lines.length; i++) {
+    const c = lines[i].split(';'); if (c.length < 9) continue;
+    const seg = Math.max(0, Math.round(parseNum(c[8])) - 1);
+    kinds[seg] = c[9] && c[9].trim() === 'отдых' ? 'rest' : 'work';
+    const s = { t: parseNum(c[0]), dist: parseNum(c[1]), v: parseNum(c[2]), spm: parseNum(c[4]), force: parseNum(c[5]),
+                hr: c[6].trim() === '' ? null : parseNum(c[6]), active: c[7].trim() === '1', seg };
+    if ([s.t, s.dist, s.v, s.spm, s.force].every(Number.isFinite)) samples.push(s);
+  }
+  // Отрезки восстанавливаются по отсчётам: границы — последний отсчёт каждого отрезка.
+  const laps = []; let t0 = 0, d0 = 0, n = 0;
+  for (const seg of [...new Set(samples.map(s => s.seg))].sort((a, b) => a - b)) {
+    const last = samples.filter(s => s.seg === seg).pop();
+    if (kinds[seg] === 'work') n++;
+    laps.push({ kind: kinds[seg], n: Math.max(1, n), seg, t0, t1: last.t, d0, d1: last.dist }); t0 = last.t; d0 = last.dist;
+  }
+  const lastS = samples[samples.length - 1];
+  return { id, date: head['начало'] || new Date(id).toISOString(), title: head['тренировка'] || 'Тренировка', type: head['тип'] || 'free',
+           completed: head['завершена'] === 'да', coef: parseNum(head['поправка скорости'] || 1), weight: parseNum(head['вес, кг'] || 0) || null,
+           dist: parseNum(head['дистанция, м'] ?? (lastS ? lastS.dist : 0)), time: parseNum(head['время, с'] ?? (lastS ? lastS.t : 0)),
+           stats: calcStats(samples), multi: laps.length > 1, laps, samples };
+}
+
+// Общий журнал: строка на тренировку. Приложение его только пишет (целиком, заново), источником данных служат файлы тренировок.
+function logbookCsv(list) {
+  const rows = ['дата;начало;тренировка;дистанция_м;время;время_с;скорость_км_ч;скорость_м_с;на_500_м;темп_гр_мин;усилие_Н;усилие_макс_Н;пульс_средний;пульс_макс;завершена;файл'];
+  for (const w of [...list].sort((a, b) => a.id - b.id)) {
+    const d = new Date(w.id), st = w.stats;
+    rows.push([`${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`, `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, String(w.title).replace(/;/g, ','),
+      Math.round(w.dist), fmtTime(w.time), Math.round(w.time), num(st.vAvg * 3.6, 1), num(st.vAvg, 2), pace500(st.vAvg), Math.round(st.spmAvg),
+      Math.round(st.fAvg), Math.round(st.fMax), st.hrAvg ? Math.round(st.hrAvg) : '', st.hrMax ?? '', w.completed ? 'да' : 'нет', fileName(w)].join(';'));
+  }
+  return csvText(rows);
+}
+const saveCsv = w => download(fileName(w), workoutCsv(w), 'text/csv');
+
+// ---------- Облако: Яндекс Диск, папка приложения («Приложения/<название приложения>») ----------
+const cloud = {
+  CLIENT_ID: 'd6bb888293d94472b7d804826ecde3d5',          // идентификатор приложения в Яндексе, не секрет
+  API: 'https://cloud-api.yandex.net/v1/disk/',
+  DIR: 'app:/Тренировки', BIN: 'app:/Удалённые', LOG: 'app:/Журнал тренировок.csv',
+  token: null, exp: 0, busy: false, last: null, error: '',
+
+  init() {
+    if (DEMO) { $('cloudCard').classList.add('hidden'); return; }       // демо-заезды в облако не идут
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('access_token')) {                                        // вернулись со страницы входа Яндекса
+      this.token = h.get('access_token'); this.exp = Date.now() + (Number(h.get('expires_in')) || 0) * 1000;
+      localStorage.setItem('kfCloud', JSON.stringify({ token: this.token, exp: this.exp }));
+      history.replaceState(null, '', location.pathname + location.search);
+      showJournal().then(() => this.sync());
+    } else {
+      if (h.get('error')) { this.error = 'Яндекс не дал доступ: ' + (h.get('error_description') || h.get('error')); history.replaceState(null, '', location.pathname + location.search); }
+      try { const c = JSON.parse(localStorage.getItem('kfCloud') || 'null'); if (c && c.token && c.exp > Date.now()) { this.token = c.token; this.exp = c.exp; } } catch (e) {}
+      if (this.token) this.sync();
+    }
+    this.render();
+  },
+  login() {
+    const back = location.origin + location.pathname.replace(/index\.html$/, '');
+    location.href = `https://oauth.yandex.ru/authorize?response_type=token&client_id=${this.CLIENT_ID}&redirect_uri=${encodeURIComponent(back)}`;
+  },
+  logout() { this.token = null; this.exp = 0; this.last = null; this.error = ''; localStorage.removeItem('kfCloud'); this.render(); },
+  render() {
+    const on = !!this.token;
+    $('cloudState').textContent = !on ? 'не подключено' : this.busy ? 'синхронизация…' : 'подключено';
+    $('cloudInfo').textContent = !on ? 'Журнал будет сам сохраняться в папку «Приложения» на вашем Яндекс Диске и появляться на других устройствах.'
+      : this.last ? `Последняя синхронизация в ${new Date(this.last.time).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}: в облаке ${this.last.total}, отправлено ${this.last.up}, получено ${this.last.down}.`
+      : 'Тренировки сохраняются на Яндекс Диск после каждого финиша.';
+    $('btnCloudOn').classList.toggle('hidden', on); $('btnCloudOff').classList.toggle('hidden', !on); $('btnCloudSync').classList.toggle('hidden', !on);
+    $('btnCloudSync').disabled = this.busy;
+    $('cloudErr').textContent = this.error;
+  },
+
+  async api(method, path, params) {
+    const u = new URL(this.API + path);
+    for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+    const r = await fetch(u, { method, headers: { Authorization: 'OAuth ' + this.token } });
+    if (r.status === 401) { this.logout(); throw new Error('вход устарел — подключите Яндекс Диск заново'); }
+    return r;
+  },
+  async need(r, what) { if (!r.ok) throw new Error(`${what}: ошибка ${r.status}`); return r; },
+  async mkdir(p) { const r = await this.api('PUT', 'resources', { path: p }); if (!r.ok && r.status !== 409) throw new Error(`создание папки: ошибка ${r.status}`); },
+  async list(p) {
+    const names = [];
+    for (let offset = 0; ; offset += 500) {
+      const r = await this.api('GET', 'resources', { path: p, limit: 500, offset, fields: '_embedded.items.name,_embedded.total' });
+      if (r.status === 404) return names;
+      const e = (await (await this.need(r, 'список файлов')).json())._embedded || {};
+      for (const it of e.items || []) names.push(it.name);
+      if (!e.items || e.items.length < 500) return names;
+    }
+  },
+  async upload(p, text) {
+    const r = await this.need(await this.api('GET', 'resources/upload', { path: p, overwrite: 'true' }), 'загрузка на диск');
+    await this.need(await fetch((await r.json()).href, { method: 'PUT', body: new Blob([text]) }), 'загрузка на диск');
+  },
+  async download(p) {
+    const r = await this.need(await this.api('GET', 'resources/download', { path: p }), 'чтение с диска');
+    return (await this.need(await fetch((await r.json()).href), 'чтение с диска')).text();
+  },
+  async move(from, to) { const r = await this.api('POST', 'resources/move', { from, path: to, overwrite: 'true' }); if (!r.ok && r.status !== 404) throw new Error(`перенос файла: ошибка ${r.status}`); },
+
+  pending() { try { return JSON.parse(localStorage.getItem('kfCloudDel') || '[]'); } catch (e) { return []; } },
+  // Удаление: файл переносится в «Удалённые». Остальные устройства по этой папке узнают, что тренировку надо убрать и у себя.
+  remove(id) { localStorage.setItem('kfCloudDel', JSON.stringify([...new Set([...this.pending(), id])])); return this.sync(); },
+
+  async sync() {
+    if (!this.token || this.busy) return;
+    this.busy = true; this.error = ''; this.render();
+    try {
+      await this.mkdir(this.DIR); await this.mkdir(this.BIN);
+      let names = await this.list(this.DIR), moved = 0;
+      for (const id of this.pending()) {
+        const n = names.find(x => idOfName(x) === id);
+        if (n) { await this.move(`${this.DIR}/${n}`, `${this.BIN}/${n}`); names = names.filter(x => x !== n); moved++; }
+      }
+      localStorage.removeItem('kfCloudDel');
+      const gone = new Set((await this.list(this.BIN)).map(idOfName));
+      let local = await journal.all(), removed = 0, up = 0, down = 0;
+      for (const w of local) if (gone.has(w.id)) { await journal.del(w.id); removed++; }
+      local = local.filter(w => !gone.has(w.id));
+      const have = new Set(local.map(w => w.id)), inCloud = new Set(names.map(idOfName));
+      for (const w of local) if (!inCloud.has(w.id)) { await this.upload(`${this.DIR}/${fileName(w)}`, workoutCsv(w)); up++; }
+      for (const n of names) {
+        const id = idOfName(n); if (!id || have.has(id) || gone.has(id)) continue;
+        const w = parseWorkoutCsv(await this.download(`${this.DIR}/${n}`));
+        if (w) { await journal.put(w); down++; }
+      }
+      const all = await journal.all();
+      if (up || down || removed || moved || !this.last) await this.upload(this.LOG, logbookCsv(all));
+      this.last = { time: Date.now(), up, down, total: all.length };
+      if ((down || removed) && !$('scrJournal').classList.contains('hidden')) showJournal();
+    } catch (e) { this.error = 'Облако: ' + (e.message === 'Failed to fetch' ? 'нет связи с Яндекс Диском' : e.message); }
+    finally { this.busy = false; this.render(); }
+  },
+};
+
 async function importJournal(file) {
   const data = JSON.parse(await file.text());
   const list = Array.isArray(data) ? data : data.workouts;
@@ -821,8 +998,8 @@ $('btnAgain').onclick = goSetup;
 $('btnToJournal').onclick = showJournal;
 $('btnCsv').onclick = () => viewW && saveCsv(viewW);
 $('btnDel').onclick = async () => {
-  if (!viewW || !confirm('Удалить эту тренировку из журнала? Вернуть её будет нельзя.')) return;
-  await journal.del(viewW.id); showJournal();
+  if (!viewW || !confirm('Удалить эту тренировку из журнала? На Яндекс Диске её файл уйдёт в папку «Удалённые».')) return;
+  const id = viewW.id; await journal.del(id); await showJournal(); cloud.remove(id);
 };
 $('btnExport').onclick = async () => {
   const list = await journal.all();
@@ -831,7 +1008,7 @@ $('btnExport').onclick = async () => {
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const n = await importJournal(f); await showJournal(); alert(`Загружено тренировок: ${n}`); }
+  try { const n = await importJournal(f); await showJournal(); cloud.sync(); alert(`Загружено тренировок: ${n}`); }
   catch (err) { alert('Не удалось загрузить: ' + err.message); }
 };
 addEventListener('resize', () => {
@@ -840,7 +1017,10 @@ addEventListener('resize', () => {
 });
 
 if (!DEMO && !navigator.bluetooth) $('setupErr').textContent = 'Этот браузер не умеет Bluetooth. Откройте страницу в Chrome или Edge.';
-chips(); renderSetup();
+$('btnCloudOn').onclick = () => cloud.login();
+$('btnCloudOff').onclick = () => cloud.logout();
+$('btnCloudSync').onclick = () => cloud.sync();
+chips(); renderSetup(); cloud.init();
 </script>
 </body>
 </html>
