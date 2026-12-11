@@ -504,8 +504,10 @@ async function startWorkout() {
     // Порядок как в приложениях KayakFit и TrackMyIndoorWorkout: без него «Старт» таймер тренажёра не запускает.
     const now = new Date();
     const hs = `21;${Math.floor(now / 1000)};${-now.getTimezoneOffset()};${Math.round(cfg.weight)};${Math.round(cfg.boat)}`;
-    const steps = [['1', 2000], ['1', 3000], [hs, 3000], ['5;0;2;4;14;17', 3000]];
-    let left = DEMO ? 3 : 11;
+    // Сначала «9;3»: сброс «1» обнуляет тренажёр, только если тренировка на нём остановлена (проверено 11.12.2026).
+    // Паузы подобраны на тренажёре; подряд, без пауз, команды не срабатывают.
+    const steps = [['9;3', 500], ['1', 1500], [hs, 1000], ['5;0;2;4;14;17', 1000]];
+    let left = DEMO ? 3 : 4;
     const cd = setInterval(() => overlay(Math.max(0, --left), 'Готовим тренажёр…'), 1000);
     overlay(left, 'Готовим тренажёр…');
     try { for (const [cmd, pause] of steps) { await erg.send(cmd); await sleep(DEMO ? 700 : pause); } }
