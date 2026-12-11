@@ -424,8 +424,9 @@ const erg = {
     });
   },
   // Подготовка и старт тренировки на тренажёре. Порядок и паузы подобраны на тренажёре (doc/protocol.md); каждая команда ждёт своего ответа.
-  // note(text) — подпись на экране ожидания. Возвращает true, если тренажёр подтвердил старт.
-  async start(hs, note) {
+  // note(text) — подпись на экране ожидания; countdown() — отсчёт «3-2-1» перед самой командой старта.
+  // Возвращает true, если тренажёр подтвердил старт.
+  async start(hs, note, countdown) {
     const P = DEMO ? 0.15 : 1;        // в демо-режиме паузы короче
     this.trace = [];
     await this.send('9;3'); await sleep(500 * P);       // сброс обнуляет тренажёр, только если тренировка остановлена
@@ -445,7 +446,7 @@ const erg = {
       if (!(await this.ask(hs, /^21;/, 2500))) continue;
       await sleep(1000 * P);
       if (!(await this.ask('5;0;2;4;14;17', /^5;/, 2000))) continue;
-      await sleep(1000 * P);
+      await countdown();              // не короче секунды: без паузы перед «9;1» тренажёр старт не принимает
       // Сброс «1» между рукопожатием и «9;1» ставить НЕЛЬЗЯ: после него не идут ни скорость, ни дистанция.
       if (await this.ask('9;1', /^9;1;/, 2000)) return true;
     }
@@ -566,10 +567,12 @@ async function startWorkout() {
     overlay('', 'Готовим тренажёр…');
     samples = []; laps = []; baseDist = null; plan = buildPlan(); viewW = null; viewFromJournal = false;
     erg.onLine = onLine;
-    if (!(await erg.start(hs, t => overlay('', t)))) throw new Error('тренажёр не подтвердил старт (' + erg.trace.slice(-6).join(', ') + '). Попробуйте ещё раз.');
+    // Отсчёт идёт, когда тренажёр уже готов, прямо перед командой старта: «GO» и ноль на тренажёре совпадают.
+    const countdown = async () => { for (const n of [3, 2, 1]) { overlay(n, 'Приготовьтесь'); beep(880, 150); await sleep(DEMO ? 400 : 1000); } };
+    if (!(await erg.start(hs, t => overlay('', t), countdown))) throw new Error('тренажёр не подтвердил старт (' + erg.trace.slice(-6).join(', ') + '). Попробуйте ещё раз.');
     startedAt = performance.now(); startedDate = new Date();
     erg.poll(true);
-    overlay('GO', 'Гребите!'); setTimeout(() => overlay(null), 900);
+    overlay('GO', 'Гребите!'); beep(1320, 1000); setTimeout(() => overlay(null), 900);
     state = 'run'; prepareRunScreen(); show('scrRun');
     startSegment(0);
     ticker = setInterval(tick, 200);
