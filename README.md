@@ -5,7 +5,14 @@
 
 Ничего устанавливать и собирать не нужно: это две HTML-страницы без зависимостей.
 
-## Запуск
+## Открыть сразу
+
+Опубликованная версия: **https://rustemnasyrov.github.io/kayak-first-webapp/** (обновляется при каждом `git push` в `main`).
+Демо без тренажёра: https://rustemnasyrov.github.io/kayak-first-webapp/?demo=1
+
+Основной ориентир — телефон или планшет на Android с Chrome. На iPhone и iPad Safari и Chrome подключаться к Bluetooth из страницы не умеют.
+
+## Запуск на своём компьютере
 
 Нужен Chrome или Edge (компьютер или Android). Safari и Firefox Bluetooth из браузера не умеют.
 Страница должна открываться с `localhost` или по `https` — иначе браузер не даст доступ к Bluetooth.
