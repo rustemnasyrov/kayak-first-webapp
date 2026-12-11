@@ -380,7 +380,7 @@ function renderSetup() {
 // ---------- Тренажёр ----------
 const erg = {
   connected: false, device: null, chr: null, buf: new Uint8Array(0), queue: Promise.resolve(), pollTimer: null,
-  onLine: null,
+  onLine: null, waiters: [], trace: [],
 
   async connect() {
     if (DEMO) { this.connected = true; this.name = 'демо-тренажёр'; return; }
@@ -400,13 +400,56 @@ const erg = {
     const m = new Uint8Array(this.buf.length + bytes.length); m.set(this.buf); m.set(bytes, this.buf.length); this.buf = m;
     if (this.buf.length > 4096) { this.buf = new Uint8Array(0); return; }
     for (;;) {
+      // На экране выбора тренировки тренажёр отвечает на сброс двумя байтами 31 01 без конца строки — превращаем их в строку «1!bin».
+      if (this.buf.length >= 2 && this.buf[0] === 0x31 && this.buf[1] === 0x01) { this.buf = this.buf.slice(2); this.emit('1!bin'); continue; }
       let i = -1;
       for (let k = 0; k + 1 < this.buf.length; k++) if (this.buf[k] === 13 && this.buf[k + 1] === 10) { i = k; break; }
       if (i < 0) break;
       const line = dec.decode(this.buf.subarray(0, i)).replace(/[\x00-\x1f]/g, '').trim();
       this.buf = this.buf.slice(i + 2);
-      if (line && this.onLine) this.onLine(line);
+      if (line) this.emit(line);
     }
+  },
+  emit(line) {
+    this.waiters = this.waiters.filter(w => !(w.re.test(line) && (w.done(line), true)));
+    if (this.onLine) this.onLine(line);
+  },
+  // Отправить команду и дождаться строки-ответа. Возвращает строку или null, если за ms ответа нет.
+  ask(cmd, re, ms) {
+    return new Promise(res => {
+      const w = { re, done: line => { clearTimeout(timer); this.trace.push(`${cmd.split(';')[0]}→${line.slice(0, 12)}`); res(line); } };
+      const timer = setTimeout(() => { this.waiters = this.waiters.filter(x => x !== w); this.trace.push(`${cmd.split(';')[0]}→нет ответа`); res(null); }, ms);
+      this.waiters.push(w);
+      this.send(cmd).catch(() => {});
+    });
+  },
+  // Подготовка и старт тренировки на тренажёре. Порядок и паузы подобраны на тренажёре (doc/protocol.md); каждая команда ждёт своего ответа.
+  // note(text) — подпись на экране ожидания. Возвращает true, если тренажёр подтвердил старт.
+  async start(hs, note) {
+    const P = DEMO ? 0.15 : 1;        // в демо-режиме паузы короче
+    this.trace = [];
+    await this.send('9;3'); await sleep(500 * P);       // сброс обнуляет тренажёр, только если тренировка остановлена
+    for (let attempt = 0; attempt < 3; attempt++) {
+      note('Готовим тренажёр…');
+      let ack = await this.ask('1', /^1(;1;|!bin)/, 1500);
+      if (!ack || !ack.startsWith('1;1;')) {
+        // Тренажёр только что включён и стоит на экране выбора тренировки: команды он пока не понимает.
+        // После сброса он за несколько секунд переходит в обычный режим — ждём, пока начнёт отвечать на опрос.
+        note('Тренажёр просыпается…');
+        let awake = false;
+        for (let i = 0; i < 10 && !awake; i++) { await sleep(1000); awake = (await this.ask('6', /^6;/, 800)) !== null; }
+        if (!awake || !(await this.ask('1', /^1;1;/, 1500))) continue;
+        note('Готовим тренажёр…');
+      }
+      await sleep(1500 * P);
+      if (!(await this.ask(hs, /^21;/, 2500))) continue;
+      await sleep(1000 * P);
+      if (!(await this.ask('5;0;2;4;14;17', /^5;/, 2000))) continue;
+      await sleep(1000 * P);
+      // Сброс «1» между рукопожатием и «9;1» ставить НЕЛЬЗЯ: после него не идут ни скорость, ни дистанция.
+      if (await this.ask('9;1', /^9;1;/, 2000)) return true;
+    }
+    return false;
   },
 
   send(text) {                        // команды идут строго по очереди, чтобы опрос не врезался в середину другой
@@ -453,8 +496,12 @@ const hrm = {
 const demo = {
   on: false, t: 0, dist: 0,
   command(text) {
-    if (text === '9;1') { this.on = true; this.t = 0; this.dist = 0; }
-    else if (text === '9;3') this.on = false;
+    const reply = line => setTimeout(() => erg.emit(line), 30);
+    if (text === '9;1') { this.on = true; this.t = 0; this.dist = 0; reply('9;1;1;' + Date.now()); }
+    else if (text === '9;3') { this.on = false; reply('9;3;1'); }
+    else if (text === '1') reply('1;1;0');
+    else if (text.startsWith('21;')) reply('21;DEMO;0;0;0');
+    else if (text.startsWith('5;')) reply('5;1');
     else if (text === '6') {
       if (this.on) this.t++;
       const resting = plan[segIdx] && plan[segIdx].kind === 'rest';
@@ -466,7 +513,7 @@ const demo = {
       const p = new Array(24).fill('0'); p[0] = '6'; p[1] = String(Date.now());
       p[7] = pull ? '1' : '0'; p[9] = String(Math.round(this.dist)); p[11] = v.toFixed(2);
       p[13] = String(spm); p[21] = String(f); p[22] = String(this.t); p[23] = '1';
-      erg.onLine && erg.onLine(p.join(';'));
+      erg.emit(p.join(';'));
       hrm.bpm = Math.round(120 + Math.min(45, this.t / 2) + 3 * Math.sin(this.t / 5) - (resting ? 12 : 0)); hrm.last = performance.now();
       if (state === 'run' && hrm.connected) $('vHr').textContent = hrm.bpm;
     }
@@ -516,18 +563,10 @@ async function startWorkout() {
     // Порядок как в приложениях KayakFit и TrackMyIndoorWorkout: без него «Старт» таймер тренажёра не запускает.
     const now = new Date();
     const hs = `21;${Math.floor(now / 1000)};${-now.getTimezoneOffset()};${Math.round(cfg.weight)};${Math.round(cfg.boat)}`;
-    // Сначала «9;3»: сброс «1» обнуляет тренажёр, только если тренировка на нём остановлена (проверено 11.12.2026).
-    // Паузы подобраны на тренажёре; подряд, без пауз, команды не срабатывают.
-    const steps = [['9;3', 500], ['1', 1500], [hs, 1000], ['5;0;2;4;14;17', 1000]];
-    let left = DEMO ? 3 : 4;
-    const cd = setInterval(() => overlay(Math.max(0, --left), 'Готовим тренажёр…'), 1000);
-    overlay(left, 'Готовим тренажёр…');
-    try { for (const [cmd, pause] of steps) { await erg.send(cmd); await sleep(DEMO ? 700 : pause); } }
-    finally { clearInterval(cd); }
+    overlay('', 'Готовим тренажёр…');
     samples = []; laps = []; baseDist = null; plan = buildPlan(); viewW = null; viewFromJournal = false;
     erg.onLine = onLine;
-    // Сброс «1» прямо перед «9;1» ставить НЕЛЬЗЯ: проверено на тренажёре 11.12.2026 — после него не идут ни скорость, ни дистанция.
-    await erg.send('9;1');
+    if (!(await erg.start(hs, t => overlay('', t)))) throw new Error('тренажёр не подтвердил старт (' + erg.trace.slice(-6).join(', ') + '). Попробуйте ещё раз.');
     startedAt = performance.now(); startedDate = new Date();
     erg.poll(true);
     overlay('GO', 'Гребите!'); setTimeout(() => overlay(null), 900);
