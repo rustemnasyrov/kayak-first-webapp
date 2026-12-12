@@ -51,6 +51,15 @@
 </fieldset>
 
 <fieldset>
+  <legend>Автопроверка — если приложение не запускает тренировку</legend>
+  <button id="btnAuto" class="cmd main">Запустить автопроверку</button>
+  <button id="btnShare">Отправить журнал</button>
+  <span id="autoStatus" class="note"></span>
+  <div class="note">Занимает около минуты. Страница сама пробует запустить тренировку двумя способами (новым и старым) и записывает ответы тренажёра.
+    Когда появится надпись «ГРЕБИТЕ» — гребите спокойно, пока не появится «стоп». В конце нажмите «Отправить журнал» и перешлите файл.</div>
+</fieldset>
+
+<fieldset>
   <legend>Команды</legend>
   <div>
     <label>Вес спортсмена, кг <input type="number" id="weight" value="75" min="30" max="150" style="width:60px"></label>
@@ -255,6 +264,55 @@ async function fullInit() {
   log('info', 'инициализация закончена — теперь «Старт» и опрос');
 }
 
+// Автопроверка: полный запуск с новым рукопожатием, затем со старым; после каждого — 15 с опроса под греблю.
+// Ничего не решает сама — только записывает в журнал, что тренажёр ответил.
+let autoBusy = false;
+async function autoTest() {
+  if (autoBusy) return; autoBusy = true;
+  const st = t => { $('autoStatus').textContent = t; };
+  const step = async (cmd, pause) => { if (!await send(cmd)) throw new Error('нет связи'); await sleep(pause); };
+  try {
+    setPolling(false);
+    log('info', '=== АВТОПРОВЕРКА: ' + navigator.userAgent);
+    for (const kind of ['21', '2']) {
+      log('info', `=== проход с рукопожатием «${kind}»`);
+      st(`проход «${kind}»: подготовка, не гребите…`);
+      await step('9;3', 1000);
+      await step('1', 2000);
+      await step('6', 1500);
+      await step('1', 2000);
+      await step('6', 1500);
+      await step(handshake(kind), 3000);
+      await step('5;0;2;4;14;17', 2500);
+      await step('6', 1500);
+      await step('9;1', 1500);
+      log('info', '=== гребля 15 с');
+      for (let i = 15; i > 0; i--) { st(`проход «${kind}»: ГРЕБИТЕ, осталось ${i} с`); await step('6', 1000); }
+      st(`проход «${kind}»: стоп, не гребите`);
+      await step('9;3', 1500);
+      await step('6', 1500);
+    }
+    log('info', '=== АВТОПРОВЕРКА ЗАКОНЧЕНА');
+    st('готово — нажмите «Отправить журнал»');
+  } catch (e) {
+    log('err', 'автопроверка прервана: ' + e.message);
+    st('прервана: ' + e.message + ' — всё равно отправьте журнал');
+  } finally { autoBusy = false; }
+}
+
+function logFile() {
+  const name = 'kayakfirst_' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.txt';
+  return new File([logLines.join('\n') + '\n'], name, { type: 'text/plain' });
+}
+async function shareLog() {
+  const f = logFile();
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Журнал KayakFirst' }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a');           // поделиться нельзя — сохраняем файл
+  a.href = URL.createObjectURL(f); a.download = f.name; a.click(); URL.revokeObjectURL(a.href);
+}
+
 function setPolling(on) {
   $('chkPoll').checked = on;
   clearInterval(pollTimer); pollTimer = null;
@@ -346,6 +404,8 @@ document.querySelectorAll('button[data-cmd]').forEach(b => b.onclick = () => sen
 $('btnHs21').onclick = () => send(handshake('21'));
 $('btnHs2').onclick = () => send(handshake('2'));
 $('btnInit').onclick = fullInit;
+$('btnAuto').onclick = autoTest;
+$('btnShare').onclick = shareLog;
 $('chkPoll').onchange = e => setPolling(e.target.checked);
 $('btnRaw').onclick = () => $('raw').value && send($('raw').value, $('chkCrlf').checked);
 $('raw').onkeydown = e => { if (e.key === 'Enter') $('btnRaw').click(); };

@@ -98,6 +98,8 @@
   #jList tr.row { cursor: pointer; } #jList tr.row:hover td { background: #ffffff08; }
   .tablewrap { overflow-x: auto; }
   .hidden { display: none !important; }
+  .hint a { color: inherit; text-decoration: underline; }
+  #btnDiag { margin-top: 8px; }
 
   .metric .val { white-space: nowrap; }
   /* планшет в портретной ориентации: три колонки остаются, цифры и единицы мельче, чтобы не переносились */
@@ -154,6 +156,7 @@
           <button id="btnHr">Подключить</button>
         </div>
         <div class="hint">Закройте приложение KayakFirst на телефоне: тренажёр держит только одно соединение.</div>
+        <div class="hint" id="anyHint">Тренажёра нет в списке? <a href="#" id="lnkAny">Показать все устройства рядом</a></div>
       </div>
       <div class="card">
         <h2>Спортсмен</h2>
@@ -183,6 +186,7 @@
     </div>
     <div style="margin-top:16px"><button class="primary big" id="btnStart" disabled>Подключите тренажёр</button></div>
     <div class="err" id="setupErr"></div>
+    <button id="btnDiag" class="hidden">Отчёт об ошибке</button>
   </section>
 
   <!-- ============ Тренировка ============ -->
@@ -287,6 +291,7 @@
 <script>
 'use strict';
 const DEMO = new URLSearchParams(location.search).has('demo');
+const DEMO_OLD = new URLSearchParams(location.search).get('demo') === 'old';   // имитация тренажёра со старой прошивкой
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -380,19 +385,33 @@ function renderSetup() {
 // ---------- Тренажёр ----------
 const erg = {
   connected: false, device: null, chr: null, buf: new Uint8Array(0), queue: Promise.resolve(), pollTimer: null,
-  onLine: null, waiters: [], trace: [],
+  onLine: null, waiters: [], trace: [], raw: [], proto: null,   // proto: 'new' — рукопожатие «21», 'old' — «2»
 
-  async connect() {
+  async connect(any) {
     if (DEMO) { this.connected = true; this.name = 'демо-тренажёр'; return; }
-    this.device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0xffe0] }] });
+    // any — показать все устройства рядом: на случай, если тренажёр не объявляет сервис ffe0 и в обычном списке его нет.
+    const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    this.device = await navigator.bluetooth.requestDevice(any
+      ? { acceptAllDevices: true, optionalServices: [0xffe0, NUS] }
+      : { filters: [{ services: [0xffe0] }] });
     this.device.addEventListener('gattserverdisconnected', () => { this.connected = false; this.chr = null; onErgLost(); });
     const srv = await this.device.gatt.connect();
-    const svc = await srv.getPrimaryService(0xffe0);
-    this.chr = await svc.getCharacteristic(0xffe1);
-    this.chr.addEventListener('characteristicvaluechanged', e => {
+    let notify;
+    try {
+      const svc = await srv.getPrimaryService(0xffe0);
+      this.chr = notify = await svc.getCharacteristic(0xffe1);
+    } catch (e) {
+      if (!any) throw e;
+      let svc;
+      try { svc = await srv.getPrimaryService(NUS); }
+      catch (e2) { throw new Error('у этого устройства нет знакомого канала обмена (ffe0 или Nordic UART). Откройте debug.html и пришлите журнал'); }
+      this.chr = await svc.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+      notify = await svc.getCharacteristic('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+    }
+    notify.addEventListener('characteristicvaluechanged', e => {
       const v = e.target.value; this.feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
     });
-    await this.chr.startNotifications();
+    await notify.startNotifications();
     this.connected = true; this.name = this.device.name || 'тренажёр';
   },
 
@@ -411,6 +430,7 @@ const erg = {
     }
   },
   emit(line) {
+    if (this.raw.length < 60) this.raw.push(line);       // для отчёта о неудачном запуске
     this.waiters = this.waiters.filter(w => !(w.re.test(line) && (w.done(line), true)));
     if (this.onLine) this.onLine(line);
   },
@@ -426,29 +446,39 @@ const erg = {
   // Подготовка и старт тренировки на тренажёре. Порядок и паузы подобраны на тренажёре (doc/protocol.md); каждая команда ждёт своего ответа.
   // note(text) — подпись на экране ожидания; countdown() — отсчёт «3-2-1» перед самой командой старта.
   // Возвращает true, если тренажёр подтвердил старт.
-  async start(hs, note, countdown) {
+  // hs — рукопожатие нового вида («21;…;вес лодки»), hsOld — старого («2;…;1»): его пробуем, если на новое тренажёр молчит.
+  async start(hs, hsOld, note, countdown) {
     const P = DEMO ? 0.15 : 1;        // в демо-режиме паузы короче
-    this.trace = [];
+    this.trace = []; this.raw = [];
     await this.send('9;3'); await sleep(500 * P);       // сброс обнуляет тренажёр, только если тренировка остановлена
     for (let attempt = 0; attempt < 3; attempt++) {
       note('Готовим тренажёр…');
-      let ack = await this.ask('1', /^1(;1;|!bin)/, 1500);
-      if (!ack || !ack.startsWith('1;1;')) {
+      // Старая прошивка может подтверждать сброс просто «1» без полей.
+      const okReset = a => a && (a === '1' || a.startsWith('1;'));
+      let ack = await this.ask('1', /^1($|;|!bin)/, 1500);
+      if (!okReset(ack)) {
         // Тренажёр только что включён и стоит на экране выбора тренировки: команды он пока не понимает.
         // После сброса он за несколько секунд переходит в обычный режим — ждём, пока начнёт отвечать на опрос.
         note('Тренажёр просыпается…');
         let awake = false;
         for (let i = 0; i < 10 && !awake; i++) { await sleep(1000); awake = (await this.ask('6', /^6;/, 800)) !== null; }
-        if (!awake || !(await this.ask('1', /^1;1;/, 1500))) continue;
+        if (!awake || !okReset(await this.ask('1', /^1($|;)/, 1500))) continue;
         note('Готовим тренажёр…');
       }
       await sleep(1500 * P);
-      if (!(await this.ask(hs, /^21;/, 2500))) continue;
+      // Рукопожатие: сначала в том виде, который уже сработал на этом тренажёре, иначе новое, затем старое.
+      let ok = false;
+      for (const kind of this.proto === 'old' ? ['old', 'new'] : ['new', 'old']) {
+        if (await this.ask(kind === 'new' ? hs : hsOld, kind === 'new' ? /^21;/ : /^2;/, 2500)) { this.proto = kind; ok = true; break; }
+        await sleep(500 * P);
+      }
+      if (!ok) continue;
       await sleep(1000 * P);
-      if (!(await this.ask('5;0;2;4;14;17', /^5;/, 2000))) continue;
+      // Настройку экрана старая прошивка может не знать — тогда идём дальше без неё.
+      if (!(await this.ask('5;0;2;4;14;17', /^5;/, 2000)) && this.proto !== 'old') continue;
       await countdown();              // не короче секунды: без паузы перед «9;1» тренажёр старт не принимает
       // Сброс «1» между рукопожатием и «9;1» ставить НЕЛЬЗЯ: после него не идут ни скорость, ни дистанция.
-      if (await this.ask('9;1', /^9;1;/, 2000)) return true;
+      if (await this.ask('9;1', /^9;1($|;)/, 2000)) return true;
     }
     return false;
   },
@@ -500,9 +530,10 @@ const demo = {
     const reply = line => setTimeout(() => erg.emit(line), 30);
     if (text === '9;1') { this.on = true; this.t = 0; this.dist = 0; reply('9;1;1;' + Date.now()); }
     else if (text === '9;3') { this.on = false; reply('9;3;1'); }
-    else if (text === '1') reply('1;1;0');
-    else if (text.startsWith('21;')) reply('21;DEMO;0;0;0');
-    else if (text.startsWith('5;')) reply('5;1');
+    else if (text === '1') reply(DEMO_OLD ? '1' : '1;1;0');
+    else if (text.startsWith('21;')) { if (!DEMO_OLD) reply('21;DEMO;0;0;0'); }
+    else if (text.startsWith('2;')) { if (DEMO_OLD) reply('2;DEMO'); }
+    else if (text.startsWith('5;')) { if (!DEMO_OLD) reply('5;1'); }
     else if (text === '6') {
       if (this.on) this.t++;
       const resting = plan[segIdx] && plan[segIdx].kind === 'rest';
@@ -558,18 +589,21 @@ const curT = () => (performance.now() - startedAt) / 1000;
 const curDist = () => samples.length ? samples[samples.length - 1].dist : 0;
 
 async function startWorkout() {
-  state = 'prep'; $('setupErr').textContent = '';
+  state = 'prep'; $('setupErr').textContent = ''; $('btnDiag').classList.add('hidden');
+  let failed = false;
   beep(1, 1);                         // браузер разрешает звук только после нажатия — открываем его здесь
   try {
     // Порядок как в приложениях KayakFit и TrackMyIndoorWorkout: без него «Старт» таймер тренажёра не запускает.
     const now = new Date();
-    const hs = `21;${Math.floor(now / 1000)};${-now.getTimezoneOffset()};${Math.round(cfg.weight)};${Math.round(cfg.boat)}`;
+    const head = `${Math.floor(now / 1000)};${-now.getTimezoneOffset()};${Math.round(cfg.weight)}`;
+    const hs = `21;${head};${Math.round(cfg.boat)}`;      // новое рукопожатие: в конце вес лодки
+    const hsOld = `2;${head};1`;                          // старое: в конце вид лодки, 1 — байдарка
     overlay('', 'Готовим тренажёр…');
     samples = []; laps = []; baseDist = null; plan = buildPlan(); viewW = null; viewFromJournal = false;
     erg.onLine = onLine;
     // Отсчёт идёт, когда тренажёр уже готов, прямо перед командой старта: «GO» и ноль на тренажёре совпадают.
     const countdown = async () => { for (const n of [3, 2, 1]) { overlay(n, 'Приготовьтесь'); beep(880, 150); await sleep(DEMO ? 400 : 1000); } };
-    if (!(await erg.start(hs, t => overlay('', t), countdown))) throw new Error('тренажёр не подтвердил старт (' + erg.trace.slice(-6).join(', ') + '). Попробуйте ещё раз.');
+    if (!(await erg.start(hs, hsOld, t => overlay('', t), countdown))) { failed = true; throw new Error('тренажёр не подтвердил старт (' + erg.trace.slice(-6).join(', ') + '). Попробуйте ещё раз; если не помогает — нажмите «Отчёт об ошибке» и пришлите его.'); }
     startedAt = performance.now(); startedDate = new Date();
     erg.poll(true);
     overlay('GO', 'Гребите!'); beep(1320, 1000); setTimeout(() => overlay(null), 900);
@@ -580,7 +614,20 @@ async function startWorkout() {
   } catch (e) {
     overlay(null); state = 'setup'; show('scrSetup');
     $('setupErr').textContent = 'Не удалось запустить: ' + e.message;
+    $('btnDiag').classList.toggle('hidden', !failed);
   }
+}
+
+// Отчёт о неудачном запуске: что отправляли, что тренажёр ответил. Его можно переслать разработчику.
+function diagText() {
+  return ['KayakFirst webapp — отчёт о запуске', new Date().toISOString(), 'Тренажёр: ' + (erg.name || '?'), navigator.userAgent,
+    '', 'Команды и ответы:', ...erg.trace, '', 'Принятые строки:', ...erg.raw].join('\n');
+}
+async function sendDiag() {
+  const text = diagText();
+  try { if (navigator.share) { await navigator.share({ title: 'KayakFirst: отчёт о запуске', text }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); $('setupErr').textContent = 'Отчёт скопирован — вставьте его в сообщение.'; }
+  catch (e) { prompt('Скопируйте отчёт:', text); }
 }
 
 function prepareRunScreen() {
@@ -637,7 +684,7 @@ function updateSegment() {            // показ остатка и прове
 function onLine(line) {
   if (state !== 'run') return;
   const p = line.split(';');
-  if (p[0] !== '6' || p.length !== 24) return;
+  if (p[0] !== '6' || p.length < 24) return;
   const rawDist = Number(p[9]);
   if (baseDist === null) baseDist = rawDist;            // на случай, если тренажёр не обнулил дистанцию
   const k = Number(cfg.coef) || 1;
@@ -1010,14 +1057,16 @@ async function importJournal(file) {
 }
 
 // ---------- Привязка ----------
-async function tryConnect(dev) {
+async function tryConnect(dev, any) {
   $('setupErr').textContent = '';
-  try { await dev.connect(); }
+  try { await dev.connect(any); }
   catch (e) { if (!/cancel/i.test(e.message)) $('setupErr').textContent = 'Не удалось подключить: ' + e.message; }
   chips(); renderSetup();
 }
 const goSetup = () => { state = 'setup'; viewW = null; viewFromJournal = false; show('scrSetup'); renderSetup(); };
 $('btnErg').onclick = () => tryConnect(erg);
+$('lnkAny').onclick = e => { e.preventDefault(); if (!erg.connected) tryConnect(erg, true); };
+$('btnDiag').onclick = sendDiag;
 $('btnHr').onclick = () => tryConnect(hrm);
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.go === 'journal' ? showJournal() : goSetup());
 document.querySelectorAll('#segType button').forEach(b => b.onclick = () => { cfg.type = b.dataset.type; saveCfg(); renderSetup(); });
